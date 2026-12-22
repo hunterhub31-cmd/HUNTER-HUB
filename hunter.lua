@@ -1064,4 +1064,136 @@ task.spawn(function()
             game:HttpGet(url)
         end
     end)
+end)-- ======================================================
+-- DESLIGAR SCRIPT + LISTA DE QUEM ESTÁ USANDO
+-- ======================================================
+getgenv().HunterDisabled = false
+local NTFY_TOPIC = "hunterhub31_cmd_online_v1"
+local NTFY_URL   = "https://ntfy.sh/" .. NTFY_TOPIC
+
+task.spawn(function()
+    while not getgenv().HunterDisabled do
+        pcall(function()
+            local body = LP.Name .. "|" .. LP.UserId .. "|" .. (game.JobId ~= "" and game.JobId or "privado") .. "|" .. os.time()
+            if request then
+                request({
+                    Url = NTFY_URL,
+                    Method = "POST",
+                    Body = body,
+                    Headers = { ["Content-Type"] = "text/plain" }
+                })
+            end
+        end)
+        task.wait(25)
+    end
 end)
+
+function getgenv().HunterStop()
+    if getgenv().HunterDisabled then return end
+    getgenv().HunterDisabled = true
+
+    for k in pairs(State.loops) do State.loops[k] = nil end
+    for _, c in pairs(State.conns) do pcall(function() c:Disconnect() end) end
+    State.conns = {}
+
+    for _, h in pairs(State.highlights or {}) do pcall(function() h:Destroy() end) end
+    State.highlights = {}
+
+    local h = getHum()
+    if h then pcall(function() h.WalkSpeed = 16; h.JumpPower = 50 end) end
+
+    local hrp = getHRP()
+    if hrp then
+        pcall(function()
+            hrp.Anchored = false
+            for _, c in ipairs(hrp:GetChildren()) do
+                if c:IsA("BodyVelocity") or c:IsA("BodyGyro") then c:Destroy() end
+            end
+        end)
+    end
+
+    pcall(function()
+        Lighting.Brightness = 1
+        Lighting.Ambient = Color3.fromRGB(70, 70, 70)
+        Lighting.OutdoorAmbient = Color3.fromRGB(70, 70, 70)
+    end)
+
+    local function fecharGui(cont)
+        if not cont then return end
+        for _, g in ipairs(cont:GetChildren()) do
+            if g:IsA("ScreenGui") then
+                local achou = string.lower(g.Name):find("hunter") ~= nil
+                if not achou then
+                    for _, d in ipairs(g:GetDescendants()) do
+                        local txt = tostring(d.Text or "")
+                        if txt:find("Hunter Hub") or txt:find("Troll PLayers") or txt:find("Options News") then
+                            achou = true
+                            break
+                        end
+                    end
+                end
+                if achou then pcall(function() g:Destroy() end) end
+            end
+        end
+    end
+
+    fecharGui(PlayerGui)
+    pcall(function() fecharGui(game:GetService("CoreGui")) end)
+    if gethui then pcall(function() fecharGui(gethui()) end) end
+end
+
+getgenv().HunterCleanup = getgenv().HunterStop
+
+task.spawn(function()
+    while not getgenv().HunterDisabled do
+        task.wait(2)
+        pcall(function()
+            local url = "https://abacus.jasoncameron.dev/get/hunterhub31-cmd/rc_stop?cb=" .. tostring(os.clock())
+            local res
+            if request then
+                local r = request({ Url = url, Method = "GET" })
+                res = r and r.Body
+            else
+                res = game:HttpGet(url)
+            end
+            if res then
+                local data = HttpService:JSONDecode(res)
+                if data and (tonumber(data.value) or 0) > 0 then
+                    getgenv().HunterStop()
+                end
+            end
+        end)
+    end
+end)
+
+if OptionsTab and OptionsTab.AddButton then
+    OptionsTab:AddSection({ "👥 Jogadores Usando" })
+
+    OptionsTab:AddButton({
+        Name = "Ver quem está usando agora",
+        Callback = function()
+            pcall(function()
+                local res = game:HttpGet(NTFY_URL .. "/json?poll=1&since=90s&cb=" .. tostring(os.clock()))
+                local nomes, vistos = {}, {}
+                for linha in res:gmatch("[^\r\n]+") do
+                    local ok, d = pcall(function() return HttpService:JSONDecode(linha) end)
+                    if ok and d and d.message then
+                        local name, uid = d.message:match("([^|]+)|(%d+)")
+                        if name and uid and not vistos[uid] then
+                            vistos[uid] = true
+                            nomes[#nomes + 1] = name
+                        end
+                    end
+                end
+                notify(#nomes > 0 and ("Usando: " .. table.concat(nomes, ", ")) or "Ninguém usando agora")
+            end)
+        end
+    })
+
+    OptionsTab:AddButton({
+        Name = "🛑 DESLIGAR SCRIPT",
+        Callback = function()
+            getgenv().HunterStop()
+        end
+    })
+    end
