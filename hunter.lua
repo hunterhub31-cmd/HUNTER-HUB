@@ -1053,4 +1053,15 @@ getgenv().HunterCleanup = function()
     for k in pairs(State.loops) do State.loops[k] = nil end
     for _, c in pairs(State.conns) do pcall(function() c:Disconnect() end) end
     for _, h in pairs(State.highlights) do pcall(function() h:Destroy() end) end
-end
+end-- ===== CONTADOR DE EXECUÇÕES =====
+task.spawn(function()
+    pcall(function()
+        local url = "https://abacus.jasoncameron.dev/hit/hunterhub31-cmd/hunter-hub?cb="
+            .. tostring(os.clock()) .. math.random(1000, 9999)
+        if request then
+            request({ Url = url, Method = "GET" })
+        else
+            game:HttpGet(url)
+        end
+    end)
+end)
