@@ -16,6 +16,9 @@ local StarterGui       = game:GetService("StarterGui")
 
 local LP        = Players.LocalPlayer
 local PlayerGui = LP:WaitForChild("PlayerGui")
+local SCRIPT_START_TIME = os.time()
+
+getgenv().HunterDisabled = false
 
 -- ======================================================
 -- CARREGAR LIB
@@ -193,8 +196,9 @@ local TrollTab = Window:MakeTab({
     Icon  = "rbxassetid://17718995610"
 })
 
-local TargetSection = TrollTab:AddSection({ Name = "Target Player" })
-TrollTab:AddDropdown({
+TrollTab:AddSection({ Name = "Target Player" })
+local playerDropdown
+playerDropdown = TrollTab:AddDropdown({
     Name     = "Select Player",
     Options  = playerNames(),
     Default  = "",
@@ -203,7 +207,9 @@ TrollTab:AddDropdown({
 TrollTab:AddButton({
     Name = "Refresh Players",
     Callback = function()
-        TrollTab:AddButton({ Name = "Temp", Callback = function() end })
+        if playerDropdown and playerDropdown.Refresh then
+            pcall(function() playerDropdown:Refresh(playerNames()) end)
+        end
         notify("Lista atualizada (" .. #playerNames() .. " jogadores)")
     end
 })
@@ -214,8 +220,6 @@ TrollTab:AddButton({
 local MovTab = Window:MakeTab({ "CDT Movement", "rbxassetid://17718995610" })
 MovTab:AddSection({ "01-10 | Movimento & Personagem" })
 
-local wsOrig = 16
-local jpOrig = 50
 local flyBV, flyBG
 local noclipConn
 
@@ -314,10 +318,8 @@ VehTab:AddSection({ "11-20 | Veículos & Física" })
 VehTab:AddButton({ Name = "11. Vehicle Max Speed Boost", Callback = function()
     applyToVehicle(function(m)
         for _, d in ipairs(m:GetDescendants()) do
-            if d:IsA("VehicleSeat") or d:IsA("BasePart") then
-                local ok = pcall(function()
-                    if d:IsA("VehicleSeat") then d.MaxSpeed = 300 end
-                end)
+            if d:IsA("VehicleSeat") then
+                pcall(function() d.MaxSpeed = 300 end)
             end
         end
         notify("Speed Boost aplicado")
@@ -411,9 +413,7 @@ FarmTab:AddToggle({ Name = "22. Auto Touch Around", Callback = function(s)
         local hrp = getHRP(); if not hrp then return end
         for _, d in ipairs(workspace:GetDescendants()) do
             if d:IsA("BasePart") and d.CanTouch and (d.Position - hrp.Position).Magnitude < 15 then
-                pcall(function()
-                    d.Touched:Fire(hrp) -- fallback
-                end)
+                pcall(function() d.Touched:Fire(hrp) end)
             end
         end
     end, 0.3)
@@ -572,7 +572,7 @@ end })
 local PhysTab = Window:MakeTab({ "CDT Troll", "rbxassetid://17718995610" })
 PhysTab:AddSection({ "41-50 | Fling, Freeze & Troll" })
 
-local function flingModel(model, force)
+local function flingModel(model)
     if not model then return end
     local hrp = model:FindFirstChild("HumanoidRootPart") or model.PrimaryPart
     if not hrp then return end
@@ -1047,13 +1047,8 @@ LP.Idled:Connect(function()
 end)
 
 -- ======================================================
--- CLEANUP AO RECARREGAR
+-- CONTADOR DE EXECUÇÕES
 -- ======================================================
-getgenv().HunterCleanup = function()
-    for k in pairs(State.loops) do State.loops[k] = nil end
-    for _, c in pairs(State.conns) do pcall(function() c:Disconnect() end) end
-    for _, h in pairs(State.highlights) do pcall(function() h:Destroy() end) end
-end-- ===== CONTADOR DE EXECUÇÕES =====
 task.spawn(function()
     pcall(function()
         local url = "https://abacus.jasoncameron.dev/hit/hunterhub31-cmd/hunter-hub?cb="
@@ -1064,10 +1059,11 @@ task.spawn(function()
             game:HttpGet(url)
         end
     end)
-end)-- ======================================================
+end)
+
+-- ======================================================
 -- DESLIGAR SCRIPT + LISTA DE QUEM ESTÁ USANDO
 -- ======================================================
-getgenv().HunterDisabled = false
 local NTFY_TOPIC = "hunterhub31_cmd_online_v1"
 local NTFY_URL   = "https://ntfy.sh/" .. NTFY_TOPIC
 
@@ -1142,7 +1138,12 @@ function getgenv().HunterStop()
     if gethui then pcall(function() fecharGui(gethui()) end) end
 end
 
-getgenv().HunterCleanup = getgenv().HunterStop
+getgenv().HunterCleanup = function()
+    pcall(function() getgenv().HunterStop() end)
+    for k in pairs(State.loops) do State.loops[k] = nil end
+    for _, c in pairs(State.conns) do pcall(function() c:Disconnect() end) end
+    for _, h in pairs(State.highlights) do pcall(function() h:Destroy() end) end
+end
 
 task.spawn(function()
     while not getgenv().HunterDisabled do
@@ -1158,7 +1159,11 @@ task.spawn(function()
             end
             if res then
                 local data = HttpService:JSONDecode(res)
-                if data and (tonumber(data.value) or 0) > 0 then
+                local v = data and tonumber(data.value) or 0
+                if v > 100000000000 then
+                    v = math.floor(v / 1000)
+                end
+                if v > 0 and v >= (SCRIPT_START_TIME - 5) then
                     getgenv().HunterStop()
                 end
             end
@@ -1196,4 +1201,4 @@ if OptionsTab and OptionsTab.AddButton then
             getgenv().HunterStop()
         end
     })
-    end
+end
