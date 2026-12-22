@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hunter Hub | Loader</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; font-family: Arial, sans-serif; }
+  body {
+    background: linear-gradient(135deg, #0d0614 0%, #1a0b2e 50%, #0d0614 100%);
+    color: #fff;
+    min-height: 100vh;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  h1 { font-size: 20px; margin-bottom: 20px; color: #d88cff; }
+  .card {
+    width: 100%;
+    max-width: 480px;
+    background: rgba(25, 18, 35, 0.92);
+    border: 1px solid rgba(180, 80, 255, 0.35);
+    border-radius: 14px;
+    padding: 15px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    box-shadow: 0 4px 20px rgba(150, 40, 255, 0.2);
+  }
+  .icon {
+    width: 48px; height: 48px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #d633ff, #8a2be2);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 22px;
+    flex-shrink: 0;
+  }
+  .info { flex: 1; }
+  .nome { font-weight: bold; font-size: 16px; }
+  .sub { font-size: 12px; color: #b899d6; margin-top: 3px; }
+  .direita { text-align: right; }
+  .num { font-size: 20px; font-weight: bold; }
+  .lbl { font-size: 9px; color: #b899d6; letter-spacing: 1px; }
+  .btn {
+    margin-top: 6px;
+    background: transparent;
+    border: 1px solid #b23aff;
+    color: #e5b8ff;
+    padding: 5px 8px;
+    border-radius: 7px;
+    font-size: 10px;
+    font-weight: bold;
+    cursor: pointer;
+  }
+  .btn:active { background: rgba(200, 120, 255, 0.2); }
+</style>
+</head>
+<body>
+  <h1>⚡ HUNTER HUB — LOADER</h1>
+
+  <div class="card">
+    <div class="icon">👑</div>
+    <div class="info">
+      <div class="nome">Hunter Hub</div>
+      <div class="sub">por Hunter</div>
+      <div class="sub">Jogo: CDT / Universal</div>
+    </div>
+    <div class="direita">
+      <div class="num" id="exec">...</div>
+      <div class="lbl">EXECUÇÕES</div>
+      <button class="btn" onclick="copiar()">ABRIR LOADER</button>
+    </div>
+  </div>
+
+<script>
+  const LOADER = 'loadstring(game:HttpGet("https://raw.githubusercontent.com/hunterhub31-cmd/HUNTER-HUB/main/hunter.lua"))()';
+
+  async function atualizar() {
+    try {
+      const r = await fetch('https://abacus.jasoncameron.dev/get/hunterhub31-cmd/hunter-hub?t=' + Date.now());
+      const j = await r.json();
+      document.getElementById('exec').innerText = j.value ?? 0;
+    } catch (e) {
+      document.getElementById('exec').innerText = "0";
+    }
+  }
+
+  function copiar() {
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(LOADER).then(() => alert("Loader copiado! Cole no executor."));
+    } else {
+      prompt("Copie o loader:", LOADER);
+    }
+  }
+
+  atualizar();
+  setInterval(atualizar, 8000);
+</script>
+</body>
+</html>
