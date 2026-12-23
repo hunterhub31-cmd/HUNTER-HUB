@@ -1,565 +1,418 @@
+
 --[[
     NOTICE OF INTELLECTUAL PROPERTY PROTECTION
     THE REMOVAL OF CREDITS FROM HUNTER IS EXTREMELY PROHIBITED
-    Hunter Hub - CDT Universal Edition (Fast Mobile)
+    Hunter Hub - CDT Edition (100 Functions)
 ]]
 
-local Players          = game:GetService("Players")
-local UserInputService = game:GetService("UserInputService")
-local RunService       = game:GetService("RunService")
-local Lighting         = game:GetService("Lighting")
-local TeleportService  = game:GetService("TeleportService")
-local HttpService      = game:GetService("HttpService")
-local TextChatService  = game:GetService("TextChatService")
-local VirtualUser      = game:GetService("VirtualUser")
-local StarterGui       = game:GetService("StarterGui")
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
+local RS = game:GetService("RunService")
+local Lighting = game:GetService("Lighting")
+local TPS = game:GetService("TeleportService")
+local Http = game:GetService("HttpService")
+local TCS = game:GetService("TextChatService")
+local VU = game:GetService("VirtualUser")
+local SG = game:GetService("StarterGui")
 
 local LP = Players.LocalPlayer
 local PG = LP:WaitForChild("PlayerGui")
-local START_TIME = os.time()
+local START = os.time()
 getgenv().HunterDisabled = false
 
-local Libary
+local Lib
 do
     local ok, res = pcall(function()
         return loadstring(game:HttpGet("https://api.rubis.app/v2/scrap/CxbLYclujQ7trDko/raw"))()
     end)
-    if not ok or not res then warn("[Hunter Hub] Lib fail:", res); return end
-    Libary = res
+    if not ok or not res then warn("[Hunter] Lib fail:", res); return end
+    Lib = res
 end
 
-local Window = Libary:MakeWindow({
-    Title = " Hunter Hub ",
-    SubTitle = "Hunter",
-    LoadText = "hi voldex",
-    Flags = "Hunter Hub"
-})
-
-Window:AddMinimizeButton({
-    Button = { Image = "rbxassetid://94197497057242", BackgroundTransparency = 1 },
-    Corner = { CornerRadius = UDim.new(55, 1) }
-})
+local Win = Lib:MakeWindow({ Title = " Hunter Hub ", SubTitle = "Hunter", LoadText = "hi voldex", Flags = "Hunter Hub" })
+Win:AddMinimizeButton({ Button = { Image = "rbxassetid://94197497057242", BackgroundTransparency = 1 }, Corner = { CornerRadius = UDim.new(55, 1) } })
 
 task.delay(1, function()
-    Window:Dialog({
-        Title = "Hunter Admin",
-        Text = "Compre agora o melhor painel admin do mercado pelo menor preco",
-        Options = { { "Open", function() end } }
-    })
+    pcall(function()
+        Win:Dialog({ Title = "Hunter Admin", Text = "Compre agora o melhor painel admin do mercado pelo menor preco", Options = { { "Open", function() end } } })
+    end)
 end)
 
-local State = { selected = nil, loops = {}, conns = {}, wp = nil, hl = {} }
+local St = { sel = nil, loops = {}, conns = {}, wp = nil, hl = {} }
+local flyBV, flyBG, nocConn
 
-local function notify(t, title)
-    pcall(function() Libary:Notify({ Title = title or "Hunter Hub", Text = t or "", Duration = 3 }) end)
+local function N(t) pcall(function() Lib:Notify({ Title = "Hunter Hub", Text = tostring(t or ""), Duration = 3 }) end) end
+local function Ch(p) p = p or LP; return p.Character end
+local function HRP(p) local c = Ch(p); return c and c:FindFirstChild("HumanoidRootPart") end
+local function Hum(p) local c = Ch(p); return c and c:FindFirstChildOfClass("Humanoid") end
+local function Sel() return St.sel and Players:FindFirstChild(St.sel) or nil end
+local function Names() local t = {}; for _, p in ipairs(Players:GetPlayers()) do if p ~= LP then t[#t+1] = p.Name end end; return t end
+
+local function Loop(k, fn, iv)
+    if St.loops[k] then return end
+    St.loops[k] = true
+    task.spawn(function() while St.loops[k] do pcall(fn); task.wait(iv or 0.15) end end)
 end
+local function ToggleLoop(k, s, fn, iv) if s then Loop(k, fn, iv) else St.loops[k] = nil end end
 
-local function getChar(p) p = p or LP; return p and p.Character end
-local function getHRP(p) local c = getChar(p); return c and c:FindFirstChild("HumanoidRootPart") end
-local function getHum(p) local c = getChar(p); return c and c:FindFirstChildOfClass("Humanoid") end
-local function getSel() return State.selected and Players:FindFirstChild(State.selected) or nil end
-
-local function pNames()
-    local t = {}
-    for _, p in ipairs(Players:GetPlayers()) do if p ~= LP then t[#t + 1] = p.Name end end
-    return t
-end
-
-local function startLoop(k, fn, iv)
-    if State.loops[k] then return end
-    State.loops[k] = true
-    task.spawn(function()
-        while State.loops[k] do pcall(fn); task.wait(iv or 0.1) end
-    end)
-end
-
-local function stopLoop(k) State.loops[k] = nil end
-local function toggleLoop(k, s, fn, iv) if s then startLoop(k, fn, iv) else stopLoop(k) end end
-
-local function addVal(inst, cls, props)
+local function AddVal(inst, cls, props)
     local o = Instance.new(cls)
     for k, v in pairs(props) do o[k] = v end
     o.Parent = inst
     return o
 end
 
--- Busca rapida por partes proximas (sem lagar o mapa inteiro)
-local overlapParams = OverlapParams.new()
-overlapParams.FilterType = Enum.RaycastFilterType.Exclude
-overlapParams.FilterDescendantsInstances = { getChar() }
+local ov = OverlapParams.new()
+ov.FilterType = Enum.RaycastFilterType.Exclude
+ov.FilterDescendantsInstances = { Ch() }
 
-local function nearbyParts(radius)
-    local hrp = getHRP()
-    if not hrp then return {} end
-    return workspace:GetPartBoundsInRadius(hrp.Position, radius or 15, overlapParams)
+local function Near(r)
+    local h = HRP(); if not h then return {} end
+    return workspace:GetPartBoundsInRadius(h.Position, r or 15, ov)
 end
 
-local function getVehicle()
-    local hum = getHum()
-    if hum and hum.SeatPart then
-        return hum.SeatPart:FindFirstAncestorOfClass("Model"), hum.SeatPart
-    end
-    return nil, nil
-end
+local function Veh() local h = Hum(); if h and h.SeatPart then return h.SeatPart:FindFirstAncestorOfClass("Model"), h.SeatPart end end
+local function OnVeh(fn) local m, s = Veh(); if not m then N("Entre em um veiculo primeiro"); return false end; fn(m, s); return true end
 
-local function onVehicle(fn)
-    local m, s = getVehicle()
-    if not m then notify("Entre em um veiculo primeiro"); return false end
-    fn(m, s)
-    return true
-end
-
-local function firePrompts()
-    local parts = nearbyParts(14)
-    for _, part in ipairs(parts) do
-        for _, d in ipairs(part:GetChildren()) do
-            if d:IsA("ProximityPrompt") and d.Enabled then
-                pcall(function() fireproximityprompt(d) end)
-            end
+local function FirePP()
+    for _, p in ipairs(Near(14)) do
+        for _, d in ipairs(p:GetChildren()) do
+            if d:IsA("ProximityPrompt") and d.Enabled then pcall(function() fireproximityprompt(d) end) end
         end
     end
 end
 
-local function flingModel(model)
-    if not model then return end
-    local hrp = model:FindFirstChild("HumanoidRootPart") or model.PrimaryPart
-    if not hrp then return end
-    addVal(hrp, "BodyVelocity", {
-        Velocity = Vector3.new(math.random(-1e5,1e5), 1e5, math.random(-1e5,1e5)),
-        MaxForce = Vector3.new(1e30,1e30,1e30)
-    })
-    task.delay(0.45, function()
-        for _, c in ipairs(hrp:GetChildren()) do
-            if c:IsA("BodyVelocity") then c:Destroy() end
-        end
-    end)
+local function Fling(m)
+    if not m then return end
+    local h = m:FindFirstChild("HumanoidRootPart") or m.PrimaryPart; if not h then return end
+    AddVal(h, "BodyVelocity", { Velocity = Vector3.new(math.random(-1e5,1e5), 1e5, math.random(-1e5,1e5)), MaxForce = Vector3.new(1e30,1e30,1e30) })
+    task.delay(0.45, function() for _, c in ipairs(h:GetChildren()) do if c:IsA("BodyVelocity") then c:Destroy() end end end)
 end
 
-local function waitUI() task.wait(0.04) end
+local function B(t, n, f) t:AddButton({ Name = n, Callback = f }) end
+local function G(t, n, f) t:AddToggle({ Name = n, Default = false, Callback = f }) end
+local function W() task.wait(0.03) end
 
 -- ===== ABAS BASE =====
-local OptTab = Window:MakeTab({ "Options News", "eye" })
-waitUI()
+local OptT = Win:MakeTab({ "Options News", "eye" }); W()
+local InfT = Win:MakeTab({ "Informations", "info" })
+InfT:AddSection({ "Credits" })
+InfT:AddParagraph({ "Owners", "Hunter" })
+InfT:AddParagraph({ "Programmer", "Hunter" })
+InfT:AddParagraph({ "functions", "Hunter" }); W()
 
-local InfoTab = Window:MakeTab({ "Informations", "info" })
-InfoTab:AddSection({ "Credits" })
-InfoTab:AddParagraph({ "Owners", "Hunter" })
-InfoTab:AddParagraph({ "Programmer", "Hunter" })
-InfoTab:AddParagraph({ "functions", "Hunter" })
-waitUI()
-
-local TrollTab = Window:MakeTab({ Title = "Troll PLayers", Icon = "rbxassetid://17718995610" })
-TrollTab:AddSection({ Name = "Target Player" })
-local pDrop
-pDrop = TrollTab:AddDropdown({
-    Name = "Select Player", Options = pNames(), Default = "",
-    Callback = function(v) State.selected = v end
-})
-TrollTab:AddButton({
-    Name = "Refresh Players",
-    Callback = function()
-        if pDrop and pDrop.Refresh then pcall(function() pDrop:Refresh(pNames()) end) end
-        notify("Lista atualizada (" .. #pNames() .. ")")
-    end
-})
-waitUI()
-
-local flyBV, flyBG, nocConn
+local TrT = Win:MakeTab({ Title = "Troll PLayers", Icon = "rbxassetid://17718995610" })
+TrT:AddSection({ Name = "Target Player" })
+local pDrop = TrT:AddDropdown({ Name = "Select Player", Options = Names(), Default = "", Callback = function(v) St.sel = v end })
+B(TrT, "Refresh Players", function()
+    if pDrop and pDrop.Refresh then pcall(function() pDrop:Refresh(Names()) end) end
+    N("Lista atualizada: " .. #Names())
+end); W()
 
 -- ===== 01-10 MOVIMENTO =====
-local Mov = Window:MakeTab({ "CDT Movement", "rbxassetid://17718995610" })
+local Mov = Win:MakeTab({ "CDT Movement", "rbxassetid://17718995610" })
 Mov:AddSection({ "01-10 | Movimento" })
-Mov:AddToggle({ Name = "01. Speed Boost (80)", Callback = function(s) local h = getHum(); if h then h.WalkSpeed = s and 80 or 16 end end })
-Mov:AddToggle({ Name = "02. Jump Boost (200)", Callback = function(s) local h = getHum(); if h then h.JumpPower = s and 200 or 50; h.UseJumpPower = true end end })
-Mov:AddToggle({ Name = "03. Infinite Jump", Callback = function(s)
+G(Mov, "01. Speed Boost (80)", function(s) local h = Hum(); if h then h.WalkSpeed = s and 80 or 16 end end)
+G(Mov, "02. Jump Boost (200)", function(s) local h = Hum(); if h then h.JumpPower = s and 200 or 50; h.UseJumpPower = true end end)
+G(Mov, "03. Infinite Jump", function(s)
     if s then
-        State.conns.infJ = UserInputService.JumpRequest:Connect(function()
-            local h = getHum(); if h and State.loops.infJ then h:ChangeState(Enum.HumanoidStateType.Jumping) end
-        end)
-        State.loops.infJ = true
+        St.conns.infJ = UIS.JumpRequest:Connect(function() local h = Hum(); if h and St.loops.infJ then h:ChangeState(Enum.HumanoidStateType.Jumping) end end)
+        St.loops.infJ = true
     else
-        State.loops.infJ = false
-        if State.conns.infJ then pcall(function() State.conns.infJ:Disconnect() end) end
+        St.loops.infJ = false
+        if St.conns.infJ then pcall(function() St.conns.infJ:Disconnect() end) end
     end
-end })
-Mov:AddToggle({ Name = "04. Fly / Hover", Callback = function(s)
-    local hrp = getHRP(); if not hrp then return end
+end)
+G(Mov, "04. Fly / Hover", function(s)
+    local h = HRP(); if not h then return end
     if s then
-        flyBV = addVal(hrp, "BodyVelocity", { MaxForce = Vector3.new(1e5,1e5,1e5), Velocity = Vector3.zero })
-        flyBG = addVal(hrp, "BodyGyro", { MaxTorque = Vector3.new(1e5,1e5,1e5), P = 1e4, D = 50, CFrame = hrp.CFrame })
-        startLoop("fly", function()
+        flyBV = AddVal(h, "BodyVelocity", { MaxForce = Vector3.new(1e5,1e5,1e5), Velocity = Vector3.zero })
+        flyBG = AddVal(h, "BodyGyro", { MaxTorque = Vector3.new(1e5,1e5,1e5), P = 1e4, D = 50, CFrame = h.CFrame })
+        Loop("fly", function()
             if not flyBV then return end
-            local cam = workspace.CurrentCamera
-            local mv = Vector3.zero
-            if UserInputService:IsKeyDown(Enum.KeyCode.W) then mv += cam.CFrame.LookVector end
-            if UserInputService:IsKeyDown(Enum.KeyCode.S) then mv -= cam.CFrame.LookVector end
-            if UserInputService:IsKeyDown(Enum.KeyCode.A) then mv -= cam.CFrame.RightVector end
-            if UserInputService:IsKeyDown(Enum.KeyCode.D) then mv += cam.CFrame.RightVector end
-            if UserInputService:IsKeyDown(Enum.KeyCode.Space) then mv += Vector3.new(0,1,0) end
-            if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then mv -= Vector3.new(0,1,0) end
-            flyBV.Velocity = mv * 60
-            flyBG.CFrame = cam.CFrame
+            local cam = workspace.CurrentCamera; local mv = Vector3.zero
+            if UIS:IsKeyDown(Enum.KeyCode.W) then mv += cam.CFrame.LookVector end
+            if UIS:IsKeyDown(Enum.KeyCode.S) then mv -= cam.CFrame.LookVector end
+            if UIS:IsKeyDown(Enum.KeyCode.A) then mv -= cam.CFrame.RightVector end
+            if UIS:IsKeyDown(Enum.KeyCode.D) then mv += cam.CFrame.RightVector end
+            if UIS:IsKeyDown(Enum.KeyCode.Space) then mv += Vector3.new(0,1,0) end
+            if UIS:IsKeyDown(Enum.KeyCode.LeftControl) then mv -= Vector3.new(0,1,0) end
+            flyBV.Velocity = mv * 60; flyBG.CFrame = cam.CFrame
         end, 0.03)
     else
-        stopLoop("fly")
+        St.loops.fly = nil
         if flyBV then pcall(function() flyBV:Destroy() end); flyBV = nil end
         if flyBG then pcall(function() flyBG:Destroy() end); flyBG = nil end
     end
-end })
-Mov:AddToggle({ Name = "05. No Clip", Callback = function(s)
+end)
+G(Mov, "05. No Clip", function(s)
     if s then
         if nocConn then pcall(function() nocConn:Disconnect() end) end
-        nocConn = RunService.Stepped:Connect(function()
-            local ch = getChar(); if not ch then return end
-            for _, p in ipairs(ch:GetDescendants()) do if p:IsA("BasePart") then p.CanCollide = false end end
-        end)
+        nocConn = RS.Stepped:Connect(function() local c = Ch(); if c then for _, p in ipairs(c:GetDescendants()) do if p:IsA("BasePart") then p.CanCollide = false end end end end)
     else
         if nocConn then pcall(function() nocConn:Disconnect() end); nocConn = nil end
-        local ch = getChar()
-        if ch then for _, p in ipairs(ch:GetDescendants()) do if p:IsA("BasePart") then p.CanCollide = true end end end
+        local c = Ch(); if c then for _, p in ipairs(c:GetDescendants()) do if p:IsA("BasePart") then p.CanCollide = true end end end
     end
-end })
-Mov:AddButton({ Name = "06. TP Up +100", Callback = function() local r = getHRP(); if r then r.CFrame += Vector3.new(0,100,0) end end })
-Mov:AddButton({ Name = "07. TP Down -100", Callback = function() local r = getHRP(); if r then r.CFrame -= Vector3.new(0,100,0) end end })
-Mov:AddButton({ Name = "08. Respawn Character", Callback = function() local h = getHum(); if h then h.Health = 0 end end })
-Mov:AddButton({ Name = "09. Reset WalkSpeed 16", Callback = function() local h = getHum(); if h then h.WalkSpeed = 16 end end })
-Mov:AddButton({ Name = "10. Launch Up", Callback = function() local r = getHRP(); if r then r.AssemblyLinearVelocity = Vector3.new(0,500,0) end end })
-waitUI()
+end)
+B(Mov, "06. TP Up +100", function() local r = HRP(); if r then r.CFrame += Vector3.new(0,100,0) end end)
+B(Mov, "07. TP Down -100", function() local r = HRP(); if r then r.CFrame -= Vector3.new(0,100,0) end end)
+B(Mov, "08. Respawn Character", function() local h = Hum(); if h then h.Health = 0 end end)
+B(Mov, "09. Reset WalkSpeed 16", function() local h = Hum(); if h then h.WalkSpeed = 16 end end)
+B(Mov, "10. Launch Up", function() local r = HRP(); if r then r.AssemblyLinearVelocity = Vector3.new(0,500,0) end end); W()
 
 -- ===== 11-20 VEICULOS =====
-local Veh = Window:MakeTab({ "CDT Vehicles", "rbxassetid://17718995610" })
-Veh:AddSection({ "11-20 | Veiculos" })
-Veh:AddButton({ Name = "11. Vehicle Max Speed", Callback = function()
-    onVehicle(function(m) for _, d in ipairs(m:GetDescendants()) do if d:IsA("VehicleSeat") then pcall(function() d.MaxSpeed = 300 end) end end; notify("Speed aplicado") end)
-end })
-Veh:AddButton({ Name = "12. Vehicle Torque Boost", Callback = function()
-    onVehicle(function(m) for _, d in ipairs(m:GetDescendants()) do if d:IsA("VehicleSeat") then pcall(function() d.Torque = 5000 end) end end; notify("Torque aplicado") end)
-end })
-Veh:AddButton({ Name = "13. Vehicle Instant Stop", Callback = function()
-    onVehicle(function(m) for _, d in ipairs(m:GetDescendants()) do if d:IsA("BasePart") then pcall(function() d.AssemblyLinearVelocity = Vector3.zero; d.AssemblyAngularVelocity = Vector3.zero end) end end end)
-end })
-Veh:AddButton({ Name = "14. Vehicle Flip Upright", Callback = function()
-    onVehicle(function(m) local p = m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart"); if p then p.CFrame = CFrame.new(p.Position + Vector3.new(0,4,0)) end end)
-end })
-Veh:AddButton({ Name = "15. Vehicle Jump", Callback = function()
-    onVehicle(function(m) local p = m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart"); if p then p.AssemblyLinearVelocity = Vector3.new(0,120,0) end end)
-end })
-Veh:AddButton({ Name = "16. Vehicle Spin 360", Callback = function()
-    onVehicle(function(m) local p = m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart"); if p then p.AssemblyAngularVelocity = Vector3.new(0,50,0) end end)
-end })
-Veh:AddButton({ Name = "17. Vehicle TP Forward 50", Callback = function()
-    onVehicle(function(m) local p = m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart"); if p then p.CFrame += p.CFrame.LookVector * 50 end end)
-end })
-Veh:AddToggle({ Name = "18. Vehicle Freeze", Callback = function(s)
-    onVehicle(function(m) for _, d in ipairs(m:GetDescendants()) do if d:IsA("BasePart") then pcall(function() d.Anchored = s end) end end end)
-end })
-Veh:AddToggle({ Name = "19. Auto Collect Prompts", Callback = function(s) toggleLoop("aPrompt", s, firePrompts, 0.4) end })
-Veh:AddButton({ Name = "20. Eject from Vehicle", Callback = function() local h = getHum(); if h and h.SeatPart then h.Sit = false; h.Jump = true end end })
-waitUI()
+local VehT = Win:MakeTab({ "CDT Vehicles", "rbxassetid://17718995610" })
+VehT:AddSection({ "11-20 | Veiculos" })
+B(VehT, "11. Vehicle Max Speed", function() OnVeh(function(m) for _, d in ipairs(m:GetDescendants()) do if d:IsA("VehicleSeat") then pcall(function() d.MaxSpeed = 300 end) end end; N("Speed aplicado") end) end)
+B(VehT, "12. Vehicle Torque Boost", function() OnVeh(function(m) for _, d in ipairs(m:GetDescendants()) do if d:IsA("VehicleSeat") then pcall(function() d.Torque = 5000 end) end end; N("Torque aplicado") end) end)
+B(VehT, "13. Vehicle Instant Stop", function() OnVeh(function(m) for _, d in ipairs(m:GetDescendants()) do if d:IsA("BasePart") then pcall(function() d.AssemblyLinearVelocity = Vector3.zero; d.AssemblyAngularVelocity = Vector3.zero end) end end end) end)
+B(VehT, "14. Vehicle Flip Upright", function() OnVeh(function(m) local p = m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart"); if p then p.CFrame = CFrame.new(p.Position + Vector3.new(0,4,0)) end end) end)
+B(VehT, "15. Vehicle Jump", function() OnVeh(function(m) local p = m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart"); if p then p.AssemblyLinearVelocity = Vector3.new(0,120,0) end end) end)
+B(VehT, "16. Vehicle Spin 360", function() OnVeh(function(m) local p = m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart"); if p then p.AssemblyAngularVelocity = Vector3.new(0,50,0) end end) end)
+B(VehT, "17. Vehicle TP Forward 50", function() OnVeh(function(m) local p = m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart"); if p then p.CFrame += p.CFrame.LookVector * 50 end end) end)
+G(VehT, "18. Vehicle Freeze", function(s) OnVeh(function(m) for _, d in ipairs(m:GetDescendants()) do if d:IsA("BasePart") then pcall(function() d.Anchored = s end) end end end) end)
+G(VehT, "19. Auto Collect Prompts", function(s) ToggleLoop("aPrompt", s, FirePP, 0.4) end)
+B(VehT, "20. Eject from Vehicle", function() local h = Hum(); if h and h.SeatPart then h.Sit = false; h.Jump = true end end); W()
 
 -- ===== 21-30 AUTOFARM =====
-local Farm = Window:MakeTab({ "CDT AutoFarm", "rbxassetid://17718995610" })
-Farm:AddSection({ "21-30 | AutoFarm" })
-Farm:AddToggle({ Name = "21. Auto Clicker", Callback = function(s)
-    toggleLoop("aClick", s, function() if VirtualUser then VirtualUser:CaptureController(); VirtualUser:ClickButton1(Vector2.new(0,0)) end end, 0.08)
-end })
-Farm:AddToggle({ Name = "22. Auto Touch Around", Callback = function(s)
-    toggleLoop("aTouch", s, function()
-        local hrp = getHRP(); if not hrp then return end
-        for _, p in ipairs(nearbyParts(15)) do
-            if p.CanTouch then pcall(function() p.Touched:Fire(hrp) end) end
-        end
+local FrmT = Win:MakeTab({ "CDT AutoFarm", "rbxassetid://17718995610" })
+FrmT:AddSection({ "21-30 | AutoFarm" })
+G(FrmT, "21. Auto Clicker", function(s) ToggleLoop("aClick", s, function() if VU then VU:CaptureController(); VU:ClickButton1(Vector2.new(0,0)) end end, 0.08) end)
+G(FrmT, "22. Auto Touch Around", function(s)
+    ToggleLoop("aTouch", s, function()
+        local r = HRP(); if not r then return end
+        for _, p in ipairs(Near(15)) do if p.CanTouch then pcall(function() p.Touched:Fire(r) end) end end
     end, 0.35)
-end })
-Farm:AddToggle({ Name = "23. Auto Proximity Prompt", Callback = function(s) toggleLoop("aPP", s, firePrompts, 0.25) end })
-Farm:AddToggle({ Name = "24. Auto Drive Forward (W)", Callback = function(s) toggleLoop("aW", s, function() if keypress then keypress(0x57) end end, 0.1) end })
-Farm:AddToggle({ Name = "25. Auto Sprint (Shift)", Callback = function(s) toggleLoop("aShift", s, function() if keypress then keypress(0x10) end end, 0.1) end })
-Farm:AddToggle({ Name = "26. Auto Interact E", Callback = function(s)
-    toggleLoop("aE", s, function() if VirtualUser then VirtualUser:CaptureController(); VirtualUser:ClickButton2(Vector2.new()) end end, 0.2)
-end })
-Farm:AddToggle({ Name = "27. Auto Accept Popups", Callback = function(s)
-    toggleLoop("aPop", s, function() if VirtualUser then VirtualUser:ClickButton2(Vector2.new()) end end, 0.5)
-end })
-Farm:AddToggle({ Name = "28. Anti-AFK", Callback = function(s) State.loops.antiAfk = s end })
-Farm:AddButton({ Name = "29. Rejoin Server", Callback = function() TeleportService:Teleport(game.PlaceId, LP) end })
-Farm:AddButton({ Name = "30. Rejoin Same JobId", Callback = function()
-    if game.JobId ~= "" then TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LP) else notify("Sem JobId") end
-end })
-waitUI()
+end)
+G(FrmT, "23. Auto Proximity Prompt", function(s) ToggleLoop("aPP", s, FirePP, 0.25) end)
+G(FrmT, "24. Auto Drive Forward (W)", function(s) ToggleLoop("aW", s, function() if keypress then keypress(0x57) end end, 0.1) end)
+G(FrmT, "25. Auto Sprint (Shift)", function(s) ToggleLoop("aShift", s, function() if keypress then keypress(0x10) end end, 0.1) end)
+G(FrmT, "26. Auto Interact E", function(s) ToggleLoop("aE", s, function() if VU then VU:CaptureController(); VU:ClickButton2(Vector2.new()) end end, 0.2) end)
+G(FrmT, "27. Auto Accept Popups", function(s) ToggleLoop("aPop", s, function() if VU then VU:ClickButton2(Vector2.new()) end end, 0.5) end)
+G(FrmT, "28. Anti-AFK", function(s) St.loops.antiAfk = s end)
+B(FrmT, "29. Rejoin Server", function() TPS:Teleport(game.PlaceId, LP) end)
+B(FrmT, "30. Rejoin Same JobId", function() if game.JobId ~= "" then TPS:TeleportToPlaceInstance(game.PlaceId, game.JobId, LP) else N("Sem JobId") end end); W()
 
 -- ===== 31-40 TELEPORT =====
-local Tp = Window:MakeTab({ "CDT Teleport", "rbxassetid://17718995610" })
-Tp:AddSection({ "31-40 | Teleportes" })
-Tp:AddButton({ Name = "31. TP Random Player", Callback = function()
-    local list = Players:GetPlayers(); local p = list[math.random(1,#list)]
-    local r, tr = getHRP(), getHRP(p); if r and tr and p ~= LP then r.CFrame = tr.CFrame end
-end })
-Tp:AddButton({ Name = "32. TP SpawnLocation", Callback = function()
-    local r, sp = getHRP(), workspace:FindFirstChildOfClass("SpawnLocation")
+local TpT = Win:MakeTab({ "CDT Teleport", "rbxassetid://17718995610" })
+TpT:AddSection({ "31-40 | Teleportes" })
+B(TpT, "31. TP Random Player", function()
+    local l = Players:GetPlayers(); local p = l[math.random(1,#l)]
+    local r, tr = HRP(), HRP(p); if r and tr and p ~= LP then r.CFrame = tr.CFrame end
+end)
+B(TpT, "32. TP SpawnLocation", function()
+    local r, sp = HRP(), workspace:FindFirstChildOfClass("SpawnLocation")
     if r and sp then r.CFrame = sp.CFrame + Vector3.new(0,4,0) end
-end })
-Tp:AddButton({ Name = "33. TP Highest Part", Callback = function()
-    local r = getHRP(); if not r then return end
+end)
+B(TpT, "33. TP Highest Part", function()
+    local r = HRP(); if not r then return end
     local best, by = nil, -math.huge
-    for _, p in ipairs(workspace:GetChildren()) do
-        if p:IsA("BasePart") and p.Position.Y > by then by = p.Position.Y; best = p end
-    end
+    for _, p in ipairs(workspace:GetChildren()) do if p:IsA("BasePart") and p.Position.Y > by then by = p.Position.Y; best = p end end
     if best then r.CFrame = best.CFrame + Vector3.new(0,4,0) end
-end })
-Tp:AddButton({ Name = "34. TP Lowest Part", Callback = function()
-    local r = getHRP(); if not r then return end
+end)
+B(TpT, "34. TP Lowest Part", function()
+    local r = HRP(); if not r then return end
     local best, by = nil, math.huge
-    for _, p in ipairs(workspace:GetChildren()) do
-        if p:IsA("BasePart") and p.Position.Y < by then by = p.Position.Y; best = p end
-    end
+    for _, p in ipairs(workspace:GetChildren()) do if p:IsA("BasePart") and p.Position.Y < by then by = p.Position.Y; best = p end end
     if best then r.CFrame = best.CFrame + Vector3.new(0,4,0) end
-end })
-Tp:AddButton({ Name = "35. TP Nearest Vehicle", Callback = function()
-    local r = getHRP(); if not r then return end
-    for _, p in ipairs(nearbyParts(120)) do
-        if p:IsA("VehicleSeat") then
-            local m = p:FindFirstAncestorOfClass("Model")
-            if m and m.PrimaryPart then r.CFrame = m.PrimaryPart.CFrame + Vector3.new(0,5,5); break end
-        end
+end)
+B(TpT, "35. TP Nearest Vehicle", function()
+    local r = HRP(); if not r then return end
+    for _, p in ipairs(Near(120)) do
+        if p:IsA("VehicleSeat") then local m = p:FindFirstAncestorOfClass("Model"); if m and m.PrimaryPart then r.CFrame = m.PrimaryPart.CFrame + Vector3.new(0,5,5); break end end
     end
-end })
-Tp:AddButton({ Name = "36. TP Nearest Prompt", Callback = function()
-    local r = getHRP(); if not r then return end
-    for _, p in ipairs(nearbyParts(120)) do
-        if p:FindFirstChildOfClass("ProximityPrompt") then r.CFrame = p.CFrame + Vector3.new(0,4,0); break end
-    end
-end })
-Tp:AddButton({ Name = "37. TP Nearest NPC", Callback = function()
-    local r = getHRP(); if not r then return end
+end)
+B(TpT, "36. TP Nearest Prompt", function()
+    local r = HRP(); if not r then return end
+    for _, p in ipairs(Near(120)) do if p:FindFirstChildOfClass("ProximityPrompt") then r.CFrame = p.CFrame + Vector3.new(0,4,0); break end end
+end)
+B(TpT, "37. TP Nearest NPC", function()
+    local r = HRP(); if not r then return end
     for _, m in ipairs(workspace:GetChildren()) do
-        if m:IsA("Model") and m ~= getChar() then
+        if m:IsA("Model") and m ~= Ch() then
             local h = m:FindFirstChildOfClass("Humanoid"); local root = m:FindFirstChild("HumanoidRootPart")
             if h and root then r.CFrame = root.CFrame + Vector3.new(0,4,0); break end
         end
     end
-end })
-Tp:AddButton({ Name = "38. TP Mouse Hit", Callback = function()
-    local r, m = getHRP(), LP:GetMouse(); if r and m.Hit then r.CFrame = CFrame.new(m.Hit + Vector3.new(0,4,0)) end
-end })
-Tp:AddButton({ Name = "39. Save Waypoint", Callback = function() local r = getHRP(); if r then State.wp = r.CFrame; notify("Waypoint salvo") end end })
-Tp:AddButton({ Name = "40. Return Waypoint", Callback = function() local r = getHRP(); if r and State.wp then r.CFrame = State.wp; notify("Voltou") end end })
-waitUI()
+end)
+B(TpT, "38. TP Mouse Hit", function() local r, m = HRP(), LP:GetMouse(); if r and m.Hit then r.CFrame = CFrame.new(m.Hit + Vector3.new(0,4,0)) end end)
+B(TpT, "39. Save Waypoint", function() local r = HRP(); if r then St.wp = r.CFrame; N("Waypoint salvo") end end)
+B(TpT, "40. Return Waypoint", function() local r = HRP(); if r and St.wp then r.CFrame = St.wp; N("Voltou ao waypoint") end end); W()
 
 -- ===== 41-50 TROLL =====
-local Tr = Window:MakeTab({ "CDT Troll", "rbxassetid://17718995610" })
-Tr:AddSection({ "41-50 | Troll & Fisica" })
-Tr:AddButton({ Name = "41. Fling Selected (Bus)", Callback = function() local p = getSel(); if p and p.Character then flingModel(p.Character) end end })
-Tr:AddButton({ Name = "42. Fling Selected (Velocity)", Callback = function() local p = getSel(); local r = p and getHRP(p); if r then r.AssemblyLinearVelocity = Vector3.new(1e4,1e4,1e4) end end })
-Tr:AddButton({ Name = "43. Fling Selected (Angular)", Callback = function() local p = getSel(); local r = p and getHRP(p); if r then r.AssemblyAngularVelocity = Vector3.new(1e4,1e4,1e4) end end })
-Tr:AddButton({ Name = "44. Kill Selected (Fall)", Callback = function() local p = getSel(); local r = p and getHRP(p); if r then r.CFrame += Vector3.new(0,500,0) end end })
-Tr:AddButton({ Name = "45. Freeze Selected", Callback = function() local p = getSel(); local r = p and getHRP(p); if r then r.Anchored = true end end })
-Tr:AddToggle({ Name = "46. Freeze Local", Callback = function(s) local r = getHRP(); if r then r.Anchored = s end end })
-Tr:AddButton({ Name = "47. Ragdoll Local", Callback = function() local c = getChar(); if c then for _, d in ipairs(c:GetDescendants()) do if d:IsA("Motor6D") then d:Destroy() end end end end })
-Tr:AddButton({ Name = "48. Reset Local Joints", Callback = function() local h = getHum(); if h then h.Health = 0 end end })
-Tr:AddToggle({ Name = "49. Auto Fling Selected", Callback = function(s)
-    toggleLoop("aFling", s, function() local p = getSel(); if p and p.Character then flingModel(p.Character) end end, 0.6)
-end })
-Tr:AddToggle({ Name = "50. Auto Freeze Selected", Callback = function(s)
-    toggleLoop("aFrz", s, function() local p = getSel(); local r = p and getHRP(p); if r then r.Anchored = true end end, 0.4)
-end })
-waitUI()
+local TrlT = Win:MakeTab({ "CDT Troll", "rbxassetid://17718995610" })
+TrlT:AddSection({ "41-50 | Troll & Fisica" })
+B(TrlT, "41. Fling Selected (Bus)", function() local p = Sel(); if p and p.Character then Fling(p.Character) end end)
+B(TrlT, "42. Fling Selected (Velocity)", function() local p = Sel(); local r = p and HRP(p); if r then r.AssemblyLinearVelocity = Vector3.new(1e4,1e4,1e4) end end)
+B(TrlT, "43. Fling Selected (Angular)", function() local p = Sel(); local r = p and HRP(p); if r then r.AssemblyAngularVelocity = Vector3.new(1e4,1e4,1e4) end end)
+B(TrlT, "44. Kill Selected (Fall)", function() local p = Sel(); local r = p and HRP(p); if r then r.CFrame += Vector3.new(0,500,0) end end)
+B(TrlT, "45. Freeze Selected", function() local p = Sel(); local r = p and HRP(p); if r then r.Anchored = true end end)
+G(TrlT, "46. Freeze Local", function(s) local r = HRP(); if r then r.Anchored = s end end)
+B(TrlT, "47. Ragdoll Local", function() local c = Ch(); if c then for _, d in ipairs(c:GetDescendants()) do if d:IsA("Motor6D") then d:Destroy() end end end end)
+B(TrlT, "48. Reset Local Joints", function() local h = Hum(); if h then h.Health = 0 end end)
+G(TrlT, "49. Auto Fling Selected", function(s) ToggleLoop("aFling", s, function() local p = Sel(); if p and p.Character then Fling(p.Character) end end, 0.6) end)
+G(TrlT, "50. Auto Freeze Selected", function(s) ToggleLoop("aFrz", s, function() local p = Sel(); local r = p and HRP(p); if r then r.Anchored = true end end, 0.4) end); W()
 
 -- ===== 51-60 VISUAL =====
-local Vis = Window:MakeTab({ "CDT Visual", "rbxassetid://17718995610" })
-Vis:AddSection({ "51-60 | Visual & ESP" })
-Vis:AddButton({ Name = "51. Fullbright", Callback = function()
-    Lighting.Brightness = 2; Lighting.Ambient = Color3.fromRGB(180,180,180); Lighting.OutdoorAmbient = Color3.fromRGB(180,180,180); notify("Fullbright")
-end })
-Vis:AddToggle({ Name = "52. Night Vision", Callback = function(s)
-    Lighting.Brightness = s and 3 or 1; Lighting.Ambient = s and Color3.new(1,1,1) or Color3.fromRGB(70,70,70)
-end })
-Vis:AddButton({ Name = "53. No Fog", Callback = function() Lighting.FogEnd = 1e9; Lighting.FogStart = 1e9 end })
-Vis:AddButton({ Name = "54. FOV 120", Callback = function() workspace.CurrentCamera.FieldOfView = 120 end })
-Vis:AddButton({ Name = "55. FOV 70", Callback = function() workspace.CurrentCamera.FieldOfView = 70 end })
-Vis:AddToggle({ Name = "56. First Person Lock", Callback = function(s)
-    LP.CameraMode = s and Enum.CameraMode.LockFirstPerson or Enum.CameraMode.Classic
-end })
-Vis:AddToggle({ Name = "57. Spectate Selected", Callback = function(s)
+local VisT = Win:MakeTab({ "CDT Visual", "rbxassetid://17718995610" })
+VisT:AddSection({ "51-60 | Visual & ESP" })
+B(VisT, "51. Fullbright", function() Lighting.Brightness = 2; Lighting.Ambient = Color3.fromRGB(180,180,180); Lighting.OutdoorAmbient = Color3.fromRGB(180,180,180); N("Fullbright") end)
+G(VisT, "52. Night Vision", function(s) Lighting.Brightness = s and 3 or 1; Lighting.Ambient = s and Color3.new(1,1,1) or Color3.fromRGB(70,70,70) end)
+B(VisT, "53. No Fog", function() Lighting.FogEnd = 1e9; Lighting.FogStart = 1e9 end)
+B(VisT, "54. FOV 120", function() workspace.CurrentCamera.FieldOfView = 120 end)
+B(VisT, "55. FOV 70", function() workspace.CurrentCamera.FieldOfView = 70 end)
+G(VisT, "56. First Person Lock", function(s) LP.CameraMode = s and Enum.CameraMode.LockFirstPerson or Enum.CameraMode.Classic end)
+G(VisT, "57. Spectate Selected", function(s)
     local cam = workspace.CurrentCamera
-    if s then local p = getSel(); local h = p and getHum(p); if h then cam.CameraSubject = h end
-    else local h = getHum(); if h then cam.CameraSubject = h end end
-end })
-Vis:AddToggle({ Name = "58. ESP Highlight Players", Callback = function(s)
+    if s then local p = Sel(); local h = p and Hum(p); if h then cam.CameraSubject = h end
+    else local h = Hum(); if h then cam.CameraSubject = h end end
+end)
+G(VisT, "58. ESP Highlight Players", function(s)
     if s then
-        startLoop("esp", function()
+        Loop("esp", function()
             for _, p in ipairs(Players:GetPlayers()) do
                 local c = p.Character
-                if c and p ~= LP and not State.hl[p] then
-                    local h = Instance.new("Highlight"); h.FillColor = Color3.fromRGB(255,0,0); h.OutlineColor = Color3.new(1,1,1); h.Parent = c; State.hl[p] = h
+                if c and p ~= LP and not St.hl[p] then
+                    local h = Instance.new("Highlight"); h.FillColor = Color3.fromRGB(255,0,0); h.OutlineColor = Color3.new(1,1,1); h.Parent = c; St.hl[p] = h
                 end
             end
         end, 1)
     else
-        stopLoop("esp")
-        for _, h in pairs(State.hl) do pcall(function() h:Destroy() end) end
-        State.hl = {}
+        St.loops.esp = nil
+        for _, h in pairs(St.hl) do pcall(function() h:Destroy() end) end
+        St.hl = {}
     end
-end })
-Vis:AddToggle({ Name = "59. X-Ray Nearby Walls", Callback = function(s)
-    for _, p in ipairs(nearbyParts(60)) do
-        if p:IsA("BasePart") then p.LocalTransparencyModifier = s and 0.7 or 0 end
-    end
-end })
-Vis:AddButton({ Name = "60. Hide Local Accessories", Callback = function()
-    local c = getChar(); if c then for _, d in ipairs(c:GetDescendants()) do if d:IsA("Accessory") then d:Destroy() end end end
-end })
-waitUI()
+end)
+G(VisT, "59. X-Ray Nearby Walls", function(s) for _, p in ipairs(Near(60)) do if p:IsA("BasePart") then p.LocalTransparencyModifier = s and 0.7 or 0 end end end)
+B(VisT, "60. Hide Local Accessories", function() local c = Ch(); if c then for _, d in ipairs(c:GetDescendants()) do if d:IsA("Accessory") then d:Destroy() end end end end); W()
 
 -- ===== 61-70 PLAYERS =====
-local Plr = Window:MakeTab({ "CDT Players", "rbxassetid://17718995610" })
-Plr:AddSection({ "61-70 | Jogadores" })
-Plr:AddButton({ Name = "61. Copy Username", Callback = function() local p = getSel(); if p and setclipboard then setclipboard(p.Name); notify("Copiado: " .. p.Name) end end })
-Plr:AddButton({ Name = "62. Copy UserId", Callback = function() local p = getSel(); if p and setclipboard then setclipboard(tostring(p.UserId)); notify("UserId copiado") end end })
-Plr:AddButton({ Name = "63. Follow Selected", Callback = function() local p = getSel(); local r, t = getHRP(), getHRP(p); if r and t then r.CFrame = t.CFrame + Vector3.new(0,0,3) end end })
-Plr:AddToggle({ Name = "64. Auto Follow Selected", Callback = function(s)
-    toggleLoop("aFollow", s, function() local p = getSel(); local r, t = getHRP(), getHRP(p); if r and t then r.CFrame = t.CFrame + Vector3.new(0,0,3) end end, 0.2)
-end })
-Plr:AddToggle({ Name = "65. Orbit Selected", Callback = function(s)
+local PlrT = Win:MakeTab({ "CDT Players", "rbxassetid://17718995610" })
+PlrT:AddSection({ "61-70 | Jogadores" })
+B(PlrT, "61. Copy Username", function() local p = Sel(); if p and setclipboard then setclipboard(p.Name); N("Copiado: " .. p.Name) end end)
+B(PlrT, "62. Copy UserId", function() local p = Sel(); if p and setclipboard then setclipboard(tostring(p.UserId)); N("UserId copiado") end end)
+B(PlrT, "63. Follow Selected", function() local p = Sel(); local r, t = HRP(), HRP(p); if r and t then r.CFrame = t.CFrame + Vector3.new(0,0,3) end end)
+G(PlrT, "64. Auto Follow Selected", function(s) ToggleLoop("aFol", s, function() local p = Sel(); local r, t = HRP(), HRP(p); if r and t then r.CFrame = t.CFrame + Vector3.new(0,0,3) end end, 0.2) end)
+G(PlrT, "65. Orbit Selected", function(s)
     local ang = 0
-    toggleLoop("orbit", s, function()
-        local p = getSel(); local r, t = getHRP(), getHRP(p)
+    ToggleLoop("orbit", s, function()
+        local p = Sel(); local r, t = HRP(), HRP(p)
         if r and t then ang += 0.2; r.CFrame = t.CFrame + Vector3.new(math.cos(ang)*8, 0, math.sin(ang)*8) end
     end, 0.05)
-end })
-Plr:AddButton({ Name = "66. Select Nearest Player", Callback = function()
-    local r = getHRP(); if not r then return end
+end)
+B(PlrT, "66. Select Nearest Player", function()
+    local r = HRP(); if not r then return end
     local best, dist = nil, math.huge
     for _, p in ipairs(Players:GetPlayers()) do
-        local pr = p ~= LP and getHRP(p)
+        local pr = p ~= LP and HRP(p)
         if pr then local d = (pr.Position - r.Position).Magnitude; if d < dist then dist = d; best = p end end
     end
-    if best then State.selected = best.Name; notify("Alvo: " .. best.Name) end
-end })
-Plr:AddButton({ Name = "67. Select Random Player", Callback = function()
-    local l = pNames(); if #l > 0 then State.selected = l[math.random(1,#l)]; notify("Alvo: " .. State.selected) end
-end })
-Plr:AddButton({ Name = "68. TP All to Me (Client)", Callback = function()
-    local r = getHRP(); if not r then return end
-    for _, p in ipairs(Players:GetPlayers()) do
-        local pr = p ~= LP and getHRP(p)
-        if pr then pcall(function() pr.CFrame = r.CFrame + Vector3.new(0,0,3) end) end
-    end
-end })
-Plr:AddButton({ Name = "69. Inspect Selected HP", Callback = function()
-    local p = getSel(); local h = p and getHum(p); if h then notify("HP: " .. math.floor(h.Health) .. "/" .. math.floor(h.MaxHealth)) end
-end })
-Plr:AddButton({ Name = "70. Copy Appearance", Callback = function()
-    local p = getSel(); local mh = getHum(); local ph = p and getHum(p)
-    if mh and ph then pcall(function() mh:ApplyDescription(ph:GetAppliedDescription()); notify("Aparencia copiada") end) end
-end })
-waitUI()
+    if best then St.sel = best.Name; N("Alvo: " .. best.Name) end
+end)
+B(PlrT, "67. Select Random Player", function() local l = Names(); if #l > 0 then St.sel = l[math.random(1,#l)]; N("Alvo: " .. St.sel) end end)
+B(PlrT, "68. TP All to Me (Client)", function()
+    local r = HRP(); if not r then return end
+    for _, p in ipairs(Players:GetPlayers()) do local pr = p ~= LP and HRP(p); if pr then pcall(function() pr.CFrame = r.CFrame + Vector3.new(0,0,3) end) end end
+end)
+B(PlrT, "69. Inspect Selected HP", function() local p = Sel(); local h = p and Hum(p); if h then N("HP: " .. math.floor(h.Health) .. "/" .. math.floor(h.MaxHealth)) end end)
+B(PlrT, "70. Copy Appearance", function()
+    local p = Sel(); local mh = Hum(); local ph = p and Hum(p)
+    if mh and ph then pcall(function() mh:ApplyDescription(ph:GetAppliedDescription()); N("Aparencia copiada") end) end
+end); W()
 
 -- ===== 71-80 CHAT/SERVER =====
-local Chat = Window:MakeTab({ "CDT Chat/Server", "rbxassetid://17718995610" })
-Chat:AddSection({ "71-80 | Chat & Server" })
-Chat:AddButton({ Name = "71. Copy JobId", Callback = function() if setclipboard then setclipboard(game.JobId); notify("JobId copiado") end end })
-Chat:AddButton({ Name = "72. Copy PlaceId", Callback = function() if setclipboard then setclipboard(tostring(game.PlaceId)); notify("PlaceId copiado") end end })
-Chat:AddButton({ Name = "73. Copy Server Link", Callback = function()
-    if setclipboard then setclipboard("https://www.roblox.com/games/" .. game.PlaceId .. "/?gameInstanceId=" .. game.JobId); notify("Link copiado") end
-end })
-Chat:AddTextBox({ Name = "Chat Message", PlaceholderText = "Digite mensagem...", Callback = function(v) State.msg = v end })
-local function sendMsg(m)
+local ChT = Win:MakeTab({ "CDT Chat/Server", "rbxassetid://17718995610" })
+ChT:AddSection({ "71-80 | Chat & Server" })
+B(ChT, "71. Copy JobId", function() if setclipboard then setclipboard(game.JobId); N("JobId copiado") end end)
+B(ChT, "72. Copy PlaceId", function() if setclipboard then setclipboard(tostring(game.PlaceId)); N("PlaceId copiado") end end)
+B(ChT, "73. Copy Server Link", function() if setclipboard then setclipboard("https://www.roblox.com/games/" .. game.PlaceId .. "/?gameInstanceId=" .. game.JobId); N("Link copiado") end end)
+ChT:AddTextBox({ Name = "Chat Message", PlaceholderText = "Digite mensagem...", Callback = function(v) St.msg = v end })
+local function SendM(m)
     pcall(function()
-        if TextChatService.ChatVersion == Enum.ChatVersion.TextChatService then
-            TextChatService.ChatInputBarConfiguration.TargetTextChannel:SendAsync(m)
+        if TCS.ChatVersion == Enum.ChatVersion.TextChatService then
+            TCS.ChatInputBarConfiguration.TargetTextChannel:SendAsync(m)
         else
             game:GetService("ReplicatedStorage").DefaultChatSystemChatEvents.SayMessageRequest:FireServer(m, "All")
         end
     end)
 end
-Chat:AddButton({ Name = "74. Send Chat Message", Callback = function() if State.msg and State.msg ~= "" then sendMsg(State.msg) end end })
-Chat:AddToggle({ Name = "75. Spam Chat", Callback = function(s) toggleLoop("spamChat", s, function() sendMsg(State.msg or "Hunter Hub!") end, 1) end })
-Chat:AddButton({ Name = "76. Clear Chat (Local)", Callback = function()
-    pcall(function() for _, d in ipairs(PG:GetDescendants()) do if d:IsA("TextLabel") and d.Name == "TextLabel" then d.Text = "" end end end)
-end })
-Chat:AddButton({ Name = "77. Show Server Info", Callback = function() notify("PlaceId: " .. game.PlaceId .. " | JobId: " .. game.JobId) end })
-Chat:AddButton({ Name = "78. Copy Player List", Callback = function() if setclipboard then setclipboard(table.concat(pNames(), ", ")); notify("Lista copiada") end end })
-Chat:AddButton({ Name = "79. My Coordinates", Callback = function()
-    local r = getHRP(); if r then notify(string.format("X:%d Y:%d Z:%d", r.Position.X, r.Position.Y, r.Position.Z)) end
-end })
-Chat:AddButton({ Name = "80. FPS", Callback = function() notify("FPS aprox: " .. math.floor(1 / RunService.RenderStepped:Wait())) end })
-waitUI()
+B(ChT, "74. Send Chat Message", function() if St.msg and St.msg ~= "" then SendM(St.msg) end end)
+G(ChT, "75. Spam Chat", function(s) ToggleLoop("spamC", s, function() SendM(St.msg or "Hunter Hub!") end, 1) end)
+B(ChT, "76. Clear Chat (Local)", function() pcall(function() for _, d in ipairs(PG:GetDescendants()) do if d:IsA("TextLabel") and d.Name == "TextLabel" then d.Text = "" end end end) end)
+B(ChT, "77. Show Server Info", function() N("PlaceId: " .. game.PlaceId .. " | JobId: " .. game.JobId) end)
+B(ChT, "78. Copy Player List", function() if setclipboard then setclipboard(table.concat(Names(), ", ")); N("Lista copiada") end end)
+B(ChT, "79. My Coordinates", function() local r = HRP(); if r then N(string.format("X:%d Y:%d Z:%d", r.Position.X, r.Position.Y, r.Position.Z)) end end)
+B(ChT, "80. FPS", function() N("FPS aprox: " .. math.floor(1 / RS.RenderStepped:Wait())) end); W()
 
 -- ===== 81-90 UTILITY =====
-local Util = Window:MakeTab({ "CDT Utility", "rbxassetid://17718995610" })
-Util:AddSection({ "81-90 | Utilidades" })
-Util:AddToggle({ Name = "81. Auto Respawn", Callback = function(s) toggleLoop("aResp", s, function() local h = getHum(); if h and h.Health <= 0 then task.wait(0.5) end end, 1) end })
-Util:AddToggle({ Name = "82. Auto TP to Selected", Callback = function(s)
-    toggleLoop("aTpSel", s, function() local p = getSel(); local r, t = getHRP(), getHRP(p); if r and t then r.CFrame = t.CFrame + Vector3.new(0,0,3) end end, 0.4)
-end })
-Util:AddToggle({ Name = "83. Auto Jump", Callback = function(s) toggleLoop("aJump", s, function() local h = getHum(); if h then h.Jump = true end end, 0.3) end })
-Util:AddToggle({ Name = "84. Keep Vehicle Upright", Callback = function(s)
-    toggleLoop("keepUp", s, function()
-        onVehicle(function(m)
+local UtT = Win:MakeTab({ "CDT Utility", "rbxassetid://17718995610" })
+UtT:AddSection({ "81-90 | Utilidades" })
+G(UtT, "81. Auto Respawn", function(s) ToggleLoop("aResp", s, function() local h = Hum(); if h and h.Health <= 0 then task.wait(0.5) end end, 1) end)
+G(UtT, "82. Auto TP to Selected", function(s) ToggleLoop("aTpSel", s, function() local p = Sel(); local r, t = HRP(), HRP(p); if r and t then r.CFrame = t.CFrame + Vector3.new(0,0,3) end end, 0.4) end)
+G(UtT, "83. Auto Jump", function(s) ToggleLoop("aJump", s, function() local h = Hum(); if h then h.Jump = true end end, 0.3) end)
+G(UtT, "84. Keep Vehicle Upright", function(s)
+    ToggleLoop("keepUp", s, function()
+        OnVeh(function(m)
             local p = m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart")
             if p and math.abs(p.CFrame.RightVector.Y) > 0.5 then p.CFrame = CFrame.new(p.Position + Vector3.new(0,1,0)) end
         end)
     end, 0.25)
-end })
-Util:AddToggle({ Name = "85. Auto Interact 0.5s", Callback = function(s) toggleLoop("aInt05", s, firePrompts, 0.5) end })
-Util:AddToggle({ Name = "86. Auto Click 0.2s", Callback = function(s)
-    toggleLoop("aClick2", s, function() if VirtualUser then VirtualUser:ClickButton1(Vector2.new(0,0)) end end, 0.2)
-end })
-Util:AddToggle({ Name = "87. Keep Alive", Callback = function(s) State.loops.keepAlive = s end })
-Util:AddToggle({ Name = "88. Auto Rejoin on Kick", Callback = function(s)
-    State.loops.autoRejoin = s
-    if s then
-        LP.OnTeleport:Connect(function() if State.loops.autoRejoin then task.wait(2); TeleportService:Teleport(game.PlaceId, LP) end end)
-    end
-end })
-Util:AddButton({ Name = "89. Trigger Nearby Prompts", Callback = firePrompts })
-Util:AddButton({ Name = "90. Cleanup All Loops", Callback = function() for k in pairs(State.loops) do State.loops[k] = nil end; notify("Loops limpos") end })
-waitUI()
+end)
+G(UtT, "85. Auto Interact 0.5s", function(s) ToggleLoop("aInt05", s, FirePP, 0.5) end)
+G(UtT, "86. Auto Click 0.2s", function(s) ToggleLoop("aClick2", s, function() if VU then VU:ClickButton1(Vector2.new(0,0)) end end, 0.2) end)
+G(UtT, "87. Keep Alive", function(s) St.loops.keepAlive = s end)
+G(UtT, "88. Auto Rejoin on Kick", function(s)
+    St.loops.autoRejoin = s
+    if s then LP.OnTeleport:Connect(function() if St.loops.autoRejoin then task.wait(2); TPS:Teleport(game.PlaceId, LP) end end) end
+end)
+B(UtT, "89. Trigger Nearby Prompts", FirePP)
+B(UtT, "90. Cleanup All Loops", function() for k in pairs(St.loops) do St.loops[k] = nil end; N("Loops limpos") end); W()
 
 -- ===== 91-100 EXTRAS =====
-local Ext = Window:MakeTab({ "CDT Extras", "rbxassetid://17718995610" })
-Ext:AddSection({ "91-100 | Extras" })
-Ext:AddToggle({ Name = "91. No Character Collision", Callback = function(s)
-    local c = getChar(); if not c then return end
-    for _, d in ipairs(c:GetDescendants()) do if d:IsA("BasePart") then pcall(function() d.CanCollide = not s end) end end
-end })
-Ext:AddButton({ Name = "92. Invisible Local", Callback = function()
-    local c = getChar(); if not c then return end
+local ExT = Win:MakeTab({ "CDT Extras", "rbxassetid://17718995610" })
+ExT:AddSection({ "91-100 | Extras" })
+G(ExT, "91. No Character Collision", function(s) local c = Ch(); if c then for _, d in ipairs(c:GetDescendants()) do if d:IsA("BasePart") then pcall(function() d.CanCollide = not s end) end end end end)
+B(ExT, "92. Invisible Local", function()
+    local c = Ch(); if not c then return end
     for _, d in ipairs(c:GetDescendants()) do
         if d:IsA("BasePart") then d.Transparency = 1 end
         if d:IsA("Decal") or d:IsA("Texture") then d.Transparency = 1 end
     end
-end })
-Ext:AddButton({ Name = "93. Visible Local", Callback = function()
-    local c = getChar(); if not c then return end
+end)
+B(ExT, "93. Visible Local", function()
+    local c = Ch(); if not c then return end
     for _, d in ipairs(c:GetDescendants()) do
         if d:IsA("BasePart") then d.Transparency = 0 end
         if d:IsA("Decal") or d:IsA("Texture") then d.Transparency = 0 end
     end
-end })
-Ext:AddToggle({ Name = "94. Rainbow Character", Callback = function(s)
-    toggleLoop("rainbow", s, function()
-        local c = getChar(); if not c then return end
+end)
+G(ExT, "94. Rainbow Character", function(s)
+    ToggleLoop("rain", s, function()
+        local c = Ch(); if not c then return end
         for _, d in ipairs(c:GetDescendants()) do if d:IsA("BasePart") then d.Color = Color3.fromHSV((tick() % 5) / 5, 1, 1) end end
     end, 0.1)
-end })
-Ext:AddButton({ Name = "95. Giant Character", Callback = function() local h = getHum(); if h then h.BodyHeightScale.Value = 2; h.BodyWidthScale.Value = 2; h.BodyDepthScale.Value = 2 end end })
-Ext:AddButton({ Name = "96. Tiny Character", Callback = function() local h = getHum(); if h then h.BodyHeightScale.Value = 0.5; h.BodyWidthScale.Value = 0.5; h.BodyDepthScale.Value = 0.5 end end })
-Ext:AddButton({ Name = "97. Normal Scale", Callback = function() local h = getHum(); if h then h.BodyHeightScale.Value = 1; h.BodyWidthScale.Value = 1; h.BodyDepthScale.Value = 1 end end })
-Ext:AddButton({ Name = "98. Hide PlayerList", Callback = function() pcall(function() StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false) end) end })
-Ext:AddButton({ Name = "99. Show PlayerList", Callback = function() pcall(function() StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, true) end) end })
-Ext:AddButton({ Name = "100. Destroy Local Effects", Callback = function()
-    local c = getChar(); if not c then return end
+end)
+local function SetScale(v)
+    local h = Hum(); if not h then return end
+    pcall(function() h.BodyHeightScale.Value = v; h.BodyWidthScale.Value = v; h.BodyDepthScale.Value = v end)
+end
+B(ExT, "95. Giant Character", function() SetScale(2) end)
+B(ExT, "96. Tiny Character", function() SetScale(0.5) end)
+B(ExT, "97. Normal Scale", function() SetScale(1) end)
+B(ExT, "98. Hide PlayerList", function() pcall(function() SG:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false) end) end)
+B(ExT, "99. Show PlayerList", function() pcall(function() SG:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, true) end) end)
+B(ExT, "100. Destroy Local Effects", function()
+    local c = Ch(); if not c then return end
     for _, d in ipairs(c:GetDescendants()) do
         if d:IsA("Highlight") or d:IsA("BodyVelocity") or d:IsA("BodyGyro") then pcall(function() d:Destroy() end) end
     end
-    notify("Efeitos limpos")
-end })
+    N("Efeitos limpos")
+end)
 
 -- ANTI-AFK
 LP.Idled:Connect(function()
-    if not State.loops.antiAfk then return end
-    pcall(function() VirtualUser:CaptureController(); VirtualUser:ClickButton2(Vector2.new()) end)
+    if not St.loops.antiAfk then return end
+    pcall(function() VU:CaptureController(); VU:ClickButton2(Vector2.new()) end)
 end)
 
 -- CONTADOR DE EXECUCOES
@@ -571,15 +424,13 @@ task.spawn(function()
 end)
 
 -- LISTA QUEM ESTA USANDO + DESLIGAR
-local NTFY_URL = "https://ntfy.sh/hunterhub31_cmd_online_v1"
+local NTFY = "https://ntfy.sh/hunterhub31_cmd_online_v1"
 
 task.spawn(function()
     while not getgenv().HunterDisabled do
         pcall(function()
             local body = LP.Name .. "|" .. LP.UserId .. "|" .. (game.JobId ~= "" and game.JobId or "privado") .. "|" .. os.time()
-            if request then
-                request({ Url = NTFY_URL, Method = "POST", Body = body, Headers = { ["Content-Type"] = "text/plain" } })
-            end
+            if request then request({ Url = NTFY, Method = "POST", Body = body, Headers = { ["Content-Type"] = "text/plain" } }) end
         end)
         task.wait(25)
     end
@@ -588,23 +439,21 @@ end)
 function getgenv().HunterStop()
     if getgenv().HunterDisabled then return end
     getgenv().HunterDisabled = true
-    for k in pairs(State.loops) do State.loops[k] = nil end
-    for _, c in pairs(State.conns) do pcall(function() c:Disconnect() end) end
-    State.conns = {}
-    for _, h in pairs(State.hl or {}) do pcall(function() h:Destroy() end) end
-    State.hl = {}
-    local h = getHum(); if h then pcall(function() h.WalkSpeed = 16; h.JumpPower = 50 end) end
-    local r = getHRP()
+    for k in pairs(St.loops) do St.loops[k] = nil end
+    for _, c in pairs(St.conns) do pcall(function() c:Disconnect() end) end
+    St.conns = {}
+    for _, h in pairs(St.hl or {}) do pcall(function() h:Destroy() end) end
+    St.hl = {}
+    local h = Hum(); if h then pcall(function() h.WalkSpeed = 16; h.JumpPower = 50 end) end
+    local r = HRP()
     if r then
         pcall(function()
             r.Anchored = false
-            for _, c in ipairs(r:GetChildren()) do
-                if c:IsA("BodyVelocity") or c:IsA("BodyGyro") then c:Destroy() end
-            end
+            for _, c in ipairs(r:GetChildren()) do if c:IsA("BodyVelocity") or c:IsA("BodyGyro") then c:Destroy() end end
         end)
     end
     pcall(function() Lighting.Brightness = 1; Lighting.Ambient = Color3.fromRGB(70,70,70); Lighting.OutdoorAmbient = Color3.fromRGB(70,70,70) end)
-    local function closeGui(cont)
+    local function CloseG(cont)
         if not cont then return end
         for _, g in ipairs(cont:GetChildren()) do
             if g:IsA("ScreenGui") then
@@ -619,9 +468,9 @@ function getgenv().HunterStop()
             end
         end
     end
-    closeGui(PG)
-    pcall(function() closeGui(game:GetService("CoreGui")) end)
-    if gethui then pcall(function() closeGui(gethui()) end) end
+    CloseG(PG)
+    pcall(function() CloseG(game:GetService("CoreGui")) end)
+    if gethui then pcall(function() CloseG(gethui()) end) end
 end
 
 getgenv().HunterCleanup = function() pcall(function() getgenv().HunterStop() end) end
@@ -635,36 +484,30 @@ task.spawn(function()
             if request then local r = request({ Url = url, Method = "GET" }); res = r and r.Body
             else res = game:HttpGet(url) end
             if res then
-                local d = HttpService:JSONDecode(res)
+                local d = Http:JSONDecode(res)
                 local v = d and tonumber(d.value) or 0
                 if v > 100000000000 then v = math.floor(v / 1000) end
-                if v > 0 and v >= (START_TIME - 5) then getgenv().HunterStop() end
+                if v > 0 and v >= (START - 5) then getgenv().HunterStop() end
             end
         end)
     end
 end)
 
-if OptTab and OptTab.AddButton then
-    OptTab:AddSection({ "Jogadores Usando" })
-    OptTab:AddButton({
-        Name = "Ver quem esta usando",
-        Callback = function()
-            pcall(function()
-                local res = game:HttpGet(NTFY_URL .. "/json?poll=1&since=90s&cb=" .. tostring(os.clock()))
-                local nomes, vistos = {}, {}
-                for l in res:gmatch("[^\r\n]+") do
-                    local ok, d = pcall(function() return HttpService:JSONDecode(l) end)
-                    if ok and d and d.message then
-                        local name, uid = d.message:match("([^|]+)|(%d+)")
-                        if name and uid and not vistos[uid] then vistos[uid] = true; nomes[#nomes+1] = name end
-                    end
+if OptT and OptT.AddButton then
+    OptT:AddSection({ "Jogadores Usando" })
+    B(OptT, "Ver quem esta usando", function()
+        pcall(function()
+            local res = game:HttpGet(NTFY .. "/json?poll=1&since=90s&cb=" .. tostring(os.clock()))
+            local nomes, vistos = {}, {}
+            for l in res:gmatch("[^\r\n]+") do
+                local ok, d = pcall(function() return Http:JSONDecode(l) end)
+                if ok and d and d.message then
+                    local name, uid = d.message:match("([^|]+)|(%d+)")
+                    if name and uid and not vistos[uid] then vistos[uid] = true; nomes[#nomes+1] = name end
                 end
-                notify(#nomes > 0 and ("Usando: " .. table.concat(nomes, ", ")) or "Ninguem usando agora")
-            end)
-        end
-    })
-    OptTab:AddButton({
-        Name = "DESLIGAR SCRIPT",
-        Callback = function() getgenv().HunterStop() end
-    })
+            end
+            N(#nomes > 0 and ("Usando: " .. table.concat(nomes, ", ")) or "Ninguem usando agora")
+        end)
+    end)
+    B(OptT, "DESLIGAR SCRIPT", function() getgenv().HunterStop() end)
 end
