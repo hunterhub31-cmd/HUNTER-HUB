@@ -4,10 +4,10 @@ local LP = Players.LocalPlayer
 local Lib = loadstring(game:HttpGet("https://api.rubis.app/v2/scrap/CxbLYclujQ7trDko/raw"))()
 
 local Win = Lib:MakeWindow({
-    Title = " Hunter Hub ",
-    SubTitle = "Hunter",
+    Title = " Engine Sync ",
+    SubTitle = "Engine",
     LoadText = "hi voldex",
-    Flags = "Hunter Hub"
+    Flags = "Engine Sync"
 })
 
 Win:AddMinimizeButton({
@@ -19,9 +19,9 @@ local OptT = Win:MakeTab({ "Options News", "eye" })
 local InfT = Win:MakeTab({ "Informations", "info" })
 
 InfT:AddSection({ "Credits" })
-InfT:AddParagraph({ "Owners", "Hunter" })
-InfT:AddParagraph({ "Programmer", "Hunter" })
-InfT:AddParagraph({ "functions", "Hunter" })
+InfT:AddParagraph({ "Owners", "Engine" })
+InfT:AddParagraph({ "Programmer", "Engine" })
+InfT:AddParagraph({ "functions", "Engine" })
 
 local TrT = Win:MakeTab({ Title = "Troll PLayers", Icon = "rbxassetid://17718995610" })
 TrT:AddSection({ Name = "Target Player" })
