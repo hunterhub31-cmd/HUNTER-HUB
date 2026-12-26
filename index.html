@@ -3,109 +3,110 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Hunter Hub | Loader</title>
+<title>Engine Sync | Painel Admin</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; font-family: Arial, sans-serif; }
-  body { background: linear-gradient(135deg, #0d0614 0%, #1a0b2e 50%, #0d0614 100%); color: #fff; min-height: 100vh; padding: 20px; display: flex; flex-direction: column; align-items: center; }
-  h1 { font-size: 20px; margin-bottom: 16px; color: #d88cff; }
-  h2 { font-size: 14px; margin: 18px 0 8px; color: #d88cff; width: 100%; max-width: 480px; }
-  .card { width: 100%; max-width: 480px; background: rgba(25,18,35,0.92); border: 1px solid rgba(180,80,255,0.35); border-radius: 14px; padding: 14px; display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
-  .icon { width: 46px; height: 46px; border-radius: 12px; background: linear-gradient(135deg, #d633ff, #8a2be2); display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; }
-  .info { flex: 1; }
-  .nome { font-weight: bold; font-size: 15px; }
+  body { background: #0d0614; color: #fff; padding: 18px; }
+  h1 { font-size: 20px; color: #d88cff; margin-bottom: 14px; text-align: center; }
+  h2 { font-size: 14px; color: #d88cff; margin: 18px 0 8px; }
+  .card { background: #1d132b; border: 1px solid #7a35cc; border-radius: 12px; padding: 12px; margin-bottom: 10px; }
+  .nome { font-weight: bold; }
   .sub { font-size: 12px; color: #b899d6; margin-top: 2px; }
-  .num { font-size: 20px; font-weight: bold; text-align: right; }
-  .lbl { font-size: 9px; color: #b899d6; letter-spacing: 1px; text-align: right; }
-  .btn { margin-top: 6px; background: transparent; border: 1px solid #b23aff; color: #e5b8ff; padding: 6px 10px; border-radius: 7px; font-size: 11px; font-weight: bold; }
-  .btn-red { width: 100%; max-width: 480px; margin-top: 14px; background: #3a0f16; border: 1px solid #ff4d4d; color: #ffb3b3; padding: 12px; border-radius: 10px; font-size: 13px; font-weight: bold; cursor: pointer; }
+  .btn { background: #3a0f16; border: 1px solid #ff4d4d; color: #ffb3b3; padding: 8px 10px; border-radius: 8px; font-size: 12px; font-weight: bold; margin-top: 8px; margin-right: 6px; }
+  .btn.ok { background: #143a1a; border-color: #4dff77; color: #b3ffc0; }
+  input { background: #1d132b; border: 1px solid #5c2c8a; color: #fff; padding: 8px; border-radius: 8px; width: 100%; margin-top: 6px; }
 </style>
 </head>
 <body>
-  <h1>⚡ HUNTER HUB — LOADER</h1>
-
+  <h1>⚡ Engine Sync — Painel Admin</h1>
   <div class="card">
-    <div class="icon">👑</div>
-    <div class="info">
-      <div class="nome">Hunter Hub</div>
-      <div class="sub">por Hunter</div>
-      <div class="sub">Jogo: CDT / Universal</div>
-    </div>
-    <div>
-      <div class="num" id="exec">...</div>
-      <div class="lbl">EXECUÇÕES</div>
-      <button class="btn" onclick="copiar()">ABRIR LOADER</button>
-    </div>
+    <div class="nome">Execuções totais</div>
+    <div class="sub" id="exec">...</div>
   </div>
 
-  <h2>👥 JOGADORES USANDO AGORA</h2>
-  <div id="onlineList" style="width:100%;max-width:480px;"></div>
-
-  <button class="btn-red" onclick="desligarScript()">🛑 DESLIGAR SCRIPT (NO JOGO)</button>
+  <h2>👥 Usuários</h2>
+  <div id="users"></div>
 
 <script>
   const NS = "hunterhub31-cmd";
   const BASE = "https://abacus.jasoncameron.dev/";
-  const NTFY = "https://ntfy.sh/hunterhub31_cmd_online_v1";
-  const LOADER = 'loadstring(game:HttpGet("https://raw.githubusercontent.com/hunterhub31-cmd/HUNTER-HUB/main/hunter.lua"))()';
 
-  function copiar() {
-    navigator.clipboard.writeText(LOADER).then(() => alert("Loader copiado! Cole no executor."));
-  }
-
-  function desligarScript() {
-    const t = Date.now();
-    fetch(BASE + "set/" + NS + "/rc_stop/" + t, { mode: "no-cors" });
-    alert("Comando enviado! O script vai fechar no jogo em 2 segundos.");
-  }
-
-  async function atualizarExec() {
+  async function abGet(key) {
     try {
-      const r = await fetch(BASE + "get/" + NS + "/hunter-hub?t=" + Date.now());
+      const r = await fetch(BASE + "get/" + NS + "/" + key + "?t=" + Date.now());
       const j = await r.json();
-      document.getElementById("exec").innerText = j.value ?? 0;
-    } catch { document.getElementById("exec").innerText = "0"; }
+      return j.value ?? 0;
+    } catch { return 0; }
+  }
+  function abSet(key, val) {
+    fetch(BASE + "set/" + NS + "/" + key + "/" + val, { mode: "no-cors" });
   }
 
-  async function carregarOnline() {
-    const box = document.getElementById("onlineList");
-    try {
-      const r = await fetch(NTFY + "/json?poll=1&since=90s&t=" + Date.now());
-      const txt = await r.text();
-      const mapa = {};
-      txt.split("\n").forEach(l => {
-        if (!l.trim()) return;
-        try {
-          const d = JSON.parse(l);
-          if (!d.message) return;
-          const p = d.message.split("|");
-          if (p.length < 4) return;
-          const [nome, uid, jobId, ts] = p;
-          if (!mapa[uid] || parseInt(ts) > mapa[uid].ts) {
-            mapa[uid] = { nome, uid, jobId, ts: parseInt(ts) };
-          }
-        } catch(e){}
-      });
-      const lista = Object.values(mapa);
-      if (lista.length === 0) {
-        box.innerHTML = '<div class="card"><div class="info"><div class="sub">Ninguém usando agora...</div></div></div>';
-        return;
-      }
-      box.innerHTML = lista.map(u => `
-        <div class="card">
-          <div class="icon">👤</div>
-          <div class="info">
-            <div class="nome">${u.nome}</div>
-            <div class="sub">ID: ${u.uid}</div>
-          </div>
-        </div>
-      `).join("");
-    } catch(e){}
+  async function carregar() {
+    document.getElementById("exec").innerText = await abGet("exec_count");
+    // lista de userIds conhecidos (vamos manter uma lista em "all_users" separada por vírgula)
+    const raw = await abGet("all_users");
+    let users = [];
+    // fallback: vamos checar IDs próximos se não houver lista
+    // (o script adiciona o userId em "all_users" quando conecta)
+    const listaStr = localStorage.getItem("engine_list") || "";
+    users = listaStr ? listaStr.split(",") : [];
+
+    const box = document.getElementById("users");
+    box.innerHTML = "";
+    for (const uid of users) {
+      if (!uid) continue;
+      const nome = await abGet("name_" + uid);
+      const online = await abGet("online_" + uid);
+      const allow = await abGet("allow_" + uid);
+      const hwid = await abGet("hwid_" + uid);
+      const ativo = (Date.now()/1000 - online) < 60;
+      const div = document.createElement("div");
+      div.className = "card";
+      div.innerHTML = `
+        <div class="nome">${uid} — ${nome || "sem nome"}</div>
+        <div class="sub">${ativo ? "🟢 Online" : "⚪ Offline"} | Liberado: ${allow ? "SIM" : "NÃO"}</div>
+        <div class="sub">HWID: ${hwid}</div>
+        <button class="btn ok" onclick="liberar('${uid}')">Liberar</button>
+        <button class="btn" onclick="bloquear('${uid}')">Bloquear</button>
+      `;
+      box.appendChild(div);
+    }
+
+    const addInput = document.createElement("div");
+    addInput.className = "card";
+    addInput.innerHTML = `
+      <div class="nome">Adicionar/consultar UserId</div>
+      <input id="novoUid" placeholder="Digite o UserId">
+      <button class="btn ok" onclick="addUser()">Adicionar à lista</button>
+      <button class="btn" onclick="consultar()">Consultar</button>
+    `;
+    box.appendChild(addInput);
   }
 
-  atualizarExec();
-  carregarOnline();
-  setInterval(atualizarExec, 8000);
-  setInterval(carregarOnline, 5000);
+  function liberar(uid) { abSet("allow_" + uid, 1); alert("Liberado"); carregar(); }
+  function bloquear(uid) { abSet("allow_" + uid, 0); alert("Bloqueado"); carregar(); }
+
+  function addUser() {
+    const uid = document.getElementById("novoUid").value.trim();
+    if (!uid) return;
+    let lista = (localStorage.getItem("engine_list") || "").split(",").filter(Boolean);
+    if (!lista.includes(uid)) lista.push(uid);
+    localStorage.setItem("engine_list", lista.join(","));
+    abSet("allow_" + uid, 1);
+    carregar();
+  }
+
+  async function consultar() {
+    const uid = document.getElementById("novoUid").value.trim();
+    if (!uid) return;
+    const allow = await abGet("allow_" + uid);
+    const hwid = await abGet("hwid_" + uid);
+    alert("UserId " + uid + "\nLiberado: " + (allow ? "SIM" : "NÃO") + "\nHWID: " + hwid);
+  }
+
+  carregar();
+  setInterval(carregar, 8000);
 </script>
 </body>
 </html>
