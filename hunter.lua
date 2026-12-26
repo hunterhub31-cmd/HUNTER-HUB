@@ -4,20 +4,22 @@ local LP = Players.LocalPlayer
 
 local ABACUS = "https://abacus.jasoncameron.dev/"
 local NS = "hunterhub31-cmd"
-local START = os.time()
 getgenv().EngineDisabled = false
 
--- pega HWID se o executor tiver (fallback: nome do executor + device)
+-- HWID automático
 local HWID = "unknown"
 pcall(function()
     if getgenv().get_hwid then
         HWID = tostring(getgenv().get_hwid())
-    elseif game:GetService("RbxAnalyticsService") then
-        HWID = game:GetService("RbxAnalyticsService"):GetClientId()
+    else
+        local ok, cid = pcall(function()
+            return game:GetService("RbxAnalyticsService"):GetClientId()
+        end)
+        if ok and cid then HWID = tostring(cid) end
     end
 end)
 
-local function abGet(key)
+local function abGetRaw(key)
     local ok, res = pcall(function()
         local url = ABACUS .. "get/" .. NS .. "/" .. key .. "?cb=" .. tostring(os.clock()) .. math.random(1000,9999)
         if request then
@@ -26,10 +28,15 @@ local function abGet(key)
         end
         return game:HttpGet(url)
     end)
-    if not ok or not res then return nil end
+    if not ok or not res then return "" end
     local ok2, data = pcall(function() return Http:JSONDecode(res) end)
-    if ok2 and data then return tonumber(data.value) end
-    return nil
+    if ok2 and data and data.value ~= nil then return tostring(data.value) end
+    return ""
+end
+
+local function abGet(key)
+    local raw = abGetRaw(key)
+    return tonumber(raw) or 0
 end
 
 local function abHit(key)
@@ -41,32 +48,52 @@ end
 
 local function abSet(key, val)
     pcall(function()
-        local url = ABACUS .. "set/" .. NS .. "/" .. key .. "/" .. tostring(val) .. "?cb=" .. tostring(os.clock())
+        local url = ABACUS .. "set/" .. NS .. "/" .. key .. "/" .. tostring(val) .. "?cb=" .. tostring(os.clock()) .. math.random(1000,9999)
         if request then request({ Url = url, Method = "GET" }) else game:HttpGet(url) end
     end)
 end
 
--- ======================================================
--- AUTH
--- ======================================================
+-- Registra UserId automaticamente na lista geral
+local function addToList(uid)
+    local raw = abGetRaw("all_users")
+    if raw == "" or raw == "0" then raw = "" end
+    local found = false
+    for part in raw:gmatch("[^,]+") do
+        if part == uid then found = true; break end
+    end
+    if not found then
+        local novo = raw == "" and uid or (raw .. "," .. uid)
+        abSet("all_users", novo)
+    end
+end
+
 local userId = tostring(LP.UserId)
 local allowKey = "allow_" .. userId
 local hwidKey  = "hwid_"  .. userId
 
-local allow = abGet(allowKey)
-local savedHwid = abGet(hwidKey)
+-- Checa se já existe registro
+local allowRaw = abGetRaw(allowKey)
+local savedHwidRaw = abGetRaw(hwidKey)
+local allow = tonumber(allowRaw) or -1
+local savedHwid = savedHwidRaw
 
--- Se é a primeira vez (nunca foi definido), libera automaticamente e registra HWID
-if allow == nil then
+if allow == -1 or allowRaw == "" then
+    -- primeira vez: libera e registra HWID
     abSet(allowKey, 1)
     abSet(hwidKey, HWID)
     allow = 1
 else
-    -- Se já tem HWID registrado e é diferente, bloqueia (proteção contra compartilhamento)
-    if savedHwid and savedHwid ~= 0 and tostring(savedHwid) ~= HWID then
+    -- já existe: confere HWID
+    if savedHwid ~= "" and savedHwid ~= "0" and tostring(savedHwid) ~= HWID then
         allow = 0
     end
 end
+
+-- Sempre registra o nome e o UserId na lista geral
+addToList(userId)
+abSet("name_" .. userId, LP.Name)
+abHit("exec_count")
+abSet("online_" .. userId, os.time())
 
 if allow == 0 then
     local PG = LP:WaitForChild("PlayerGui")
@@ -87,9 +114,6 @@ if allow == 0 then
     return
 end
 
--- ======================================================
--- CARREGA LIB + PAINEL (código que já funcionou)
--- ======================================================
 local Lib = loadstring(game:HttpGet("https://api.rubis.app/v2/scrap/CxbLYclujQ7trDko/raw"))()
 
 local Win = Lib:MakeWindow({
@@ -126,13 +150,6 @@ TrT:AddDropdown({
     Default = "",
     Callback = function(v) end
 })
-
--- ======================================================
--- CONTADOR + ONLINE + CHECK DE BLOQUEIO
--- ======================================================
-abHit("exec_count")
-abSet("online_" .. userId, os.time())
-abSet("name_" .. userId, LP.Name)
 
 task.spawn(function()
     while not getgenv().EngineDisabled do
