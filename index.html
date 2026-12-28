@@ -15,8 +15,6 @@
   .btn { padding: 8px 12px; border-radius: 8px; font-size: 12px; font-weight: bold; margin-top: 8px; margin-right: 6px; }
   .btn.ok { background: #143a1a; border: 1px solid #4dff77; color: #b3ffc0; }
   .btn.no { background: #3a0f16; border: 1px solid #ff4d4d; color: #ffb3b3; }
-  input { background: #1d132b; border: 1px solid #5c2c8a; color: #fff; padding: 8px; border-radius: 8px; width: 100%; margin-top: 6px; }
-  .status { font-size: 12px; color: #b899d6; margin-top: 8px; }
 </style>
 </head>
 <body>
@@ -42,8 +40,11 @@
     } catch { return 0; }
   }
   function abSet(key, val) {
-    fetch(BASE + "set/" + NS + "/" + key + "/" + val, { mode: "no-cors" });
+    fetch(BASE + "set/" + NS + "/" + key + "/" + val + "?cb=" + Date.now(), { mode: "no-cors" });
   }
+
+  function liberar(uid) { abSet("allow_" + uid, 1); carregar(); }
+  function bloquear(uid) { abSet("allow_" + uid, 0); carregar(); }
 
   async function carregar() {
     document.getElementById("exec").innerText = await abGet("exec_count");
@@ -70,11 +71,8 @@
     }
   }
 
-  function liberar(uid) { abSet("allow_" + uid, 1); carregar(); }
-  function bloquear(uid) { abSet("allow_" + uid, 0); carregar(); }
-
   carregar();
-  setInterval(carregar, 8000);
+  setInterval(carregar, 3000);
 </script>
 </body>
 </html>
