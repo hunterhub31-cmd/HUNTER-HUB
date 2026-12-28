@@ -3,22 +3,25 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Engine Sync | Painel Admin</title>
+<title>Engine Sync — Admin</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; font-family: Arial, sans-serif; }
   body { background: #0d0614; color: #fff; padding: 18px; }
-  h1 { font-size: 20px; color: #d88cff; margin-bottom: 14px; text-align: center; }
+  h1 { font-size: 20px; color: #d88cff; text-align: center; margin-bottom: 14px; }
   h2 { font-size: 14px; color: #d88cff; margin: 18px 0 8px; }
   .card { background: #1d132b; border: 1px solid #7a35cc; border-radius: 12px; padding: 12px; margin-bottom: 10px; }
   .nome { font-weight: bold; }
   .sub { font-size: 12px; color: #b899d6; margin-top: 2px; }
-  .btn { background: #3a0f16; border: 1px solid #ff4d4d; color: #ffb3b3; padding: 8px 10px; border-radius: 8px; font-size: 12px; font-weight: bold; margin-top: 8px; margin-right: 6px; }
-  .btn.ok { background: #143a1a; border-color: #4dff77; color: #b3ffc0; }
+  .btn { padding: 8px 12px; border-radius: 8px; font-size: 12px; font-weight: bold; margin-top: 8px; margin-right: 6px; }
+  .btn.ok { background: #143a1a; border: 1px solid #4dff77; color: #b3ffc0; }
+  .btn.no { background: #3a0f16; border: 1px solid #ff4d4d; color: #ffb3b3; }
   input { background: #1d132b; border: 1px solid #5c2c8a; color: #fff; padding: 8px; border-radius: 8px; width: 100%; margin-top: 6px; }
+  .status { font-size: 12px; color: #b899d6; margin-top: 8px; }
 </style>
 </head>
 <body>
   <h1>⚡ Engine Sync — Painel Admin</h1>
+
   <div class="card">
     <div class="nome">Execuções totais</div>
     <div class="sub" id="exec">...</div>
@@ -44,66 +47,31 @@
 
   async function carregar() {
     document.getElementById("exec").innerText = await abGet("exec_count");
-    // lista de userIds conhecidos (vamos manter uma lista em "all_users" separada por vírgula)
     const raw = await abGet("all_users");
-    let users = [];
-    // fallback: vamos checar IDs próximos se não houver lista
-    // (o script adiciona o userId em "all_users" quando conecta)
-    const listaStr = localStorage.getItem("engine_list") || "";
-    users = listaStr ? listaStr.split(",") : [];
+    const lista = String(raw).split(",").map(x => x.trim()).filter(x => x && x !== "0");
 
     const box = document.getElementById("users");
     box.innerHTML = "";
-    for (const uid of users) {
-      if (!uid) continue;
+    for (const uid of lista) {
       const nome = await abGet("name_" + uid);
       const online = await abGet("online_" + uid);
       const allow = await abGet("allow_" + uid);
-      const hwid = await abGet("hwid_" + uid);
-      const ativo = (Date.now()/1000 - online) < 60;
+      const ativo = (Date.now()/1000 - online) < 90;
+
       const div = document.createElement("div");
       div.className = "card";
       div.innerHTML = `
         <div class="nome">${uid} — ${nome || "sem nome"}</div>
         <div class="sub">${ativo ? "🟢 Online" : "⚪ Offline"} | Liberado: ${allow ? "SIM" : "NÃO"}</div>
-        <div class="sub">HWID: ${hwid}</div>
         <button class="btn ok" onclick="liberar('${uid}')">Liberar</button>
-        <button class="btn" onclick="bloquear('${uid}')">Bloquear</button>
+        <button class="btn no" onclick="bloquear('${uid}')">Bloquear</button>
       `;
       box.appendChild(div);
     }
-
-    const addInput = document.createElement("div");
-    addInput.className = "card";
-    addInput.innerHTML = `
-      <div class="nome">Adicionar/consultar UserId</div>
-      <input id="novoUid" placeholder="Digite o UserId">
-      <button class="btn ok" onclick="addUser()">Adicionar à lista</button>
-      <button class="btn" onclick="consultar()">Consultar</button>
-    `;
-    box.appendChild(addInput);
   }
 
-  function liberar(uid) { abSet("allow_" + uid, 1); alert("Liberado"); carregar(); }
-  function bloquear(uid) { abSet("allow_" + uid, 0); alert("Bloqueado"); carregar(); }
-
-  function addUser() {
-    const uid = document.getElementById("novoUid").value.trim();
-    if (!uid) return;
-    let lista = (localStorage.getItem("engine_list") || "").split(",").filter(Boolean);
-    if (!lista.includes(uid)) lista.push(uid);
-    localStorage.setItem("engine_list", lista.join(","));
-    abSet("allow_" + uid, 1);
-    carregar();
-  }
-
-  async function consultar() {
-    const uid = document.getElementById("novoUid").value.trim();
-    if (!uid) return;
-    const allow = await abGet("allow_" + uid);
-    const hwid = await abGet("hwid_" + uid);
-    alert("UserId " + uid + "\nLiberado: " + (allow ? "SIM" : "NÃO") + "\nHWID: " + hwid);
-  }
+  function liberar(uid) { abSet("allow_" + uid, 1); carregar(); }
+  function bloquear(uid) { abSet("allow_" + uid, 0); carregar(); }
 
   carregar();
   setInterval(carregar, 8000);
