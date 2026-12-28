@@ -46,13 +46,38 @@ local function abHit(key)
     end)
 end
 
--- Registra UserId na lista
+local function blockScreen(uid)
+    pcall(function()
+        for _, g in ipairs(LP:WaitForChild("PlayerGui"):GetChildren()) do
+            if g:IsA("ScreenGui") and g.Name ~= "EngineSyncBlocked" then
+                pcall(function() g:Destroy() end)
+            end
+        end
+        local PG = LP:WaitForChild("PlayerGui")
+        local g = Instance.new("ScreenGui", PG)
+        g.Name = "EngineSyncBlocked"
+        local f = Instance.new("Frame", g)
+        f.Size = UDim2.new(0.8,0,0.25,0)
+        f.Position = UDim2.new(0.1,0,0.35,0)
+        f.BackgroundColor3 = Color3.fromRGB(30,0,0)
+        local t = Instance.new("TextLabel", f)
+        t.Size = UDim2.new(1,-20,1,-20)
+        t.Position = UDim2.new(0,10,0,10)
+        t.BackgroundTransparency = 1
+        t.TextColor3 = Color3.new(1,1,1)
+        t.TextSize = 16
+        t.TextWrapped = true
+        t.Text = "Engine Sync BLOQUEADO\nUserId: " .. uid
+    end)
+end
+
+-- Registra UserId e Nome
 local uid = tostring(LP.UserId)
 local raw = abRaw("all_users")
 if raw == "0" then raw = "" end
 local found = false
 for part in raw:gmatch("[^,]+") do
-    if part == uid then found = true break end
+    if part == uid then found = true; break end
 end
 if not found then
     abSet("all_users", raw == "" and uid or (raw .. "," .. uid))
@@ -62,33 +87,18 @@ abSet("name_" .. uid, LP.Name)
 abHit("exec_count")
 abSet("online_" .. uid, os.time())
 
--- Checa liberação
+-- Primeira vez libera, depois respeita o bloqueio
 local allowRaw = abRaw("allow_" .. uid)
 if allowRaw == "" then
     abSet("allow_" .. uid, 1)
     allowRaw = "1"
 end
-
 if tonumber(allowRaw) == 0 then
-    local PG = LP:WaitForChild("PlayerGui")
-    local g = Instance.new("ScreenGui", PG)
-    g.Name = "EngineSyncBlocked"
-    local f = Instance.new("Frame", g)
-    f.Size = UDim2.new(0.8,0,0.25,0)
-    f.Position = UDim2.new(0.1,0,0.35,0)
-    f.BackgroundColor3 = Color3.fromRGB(30,0,0)
-    local t = Instance.new("TextLabel", f)
-    t.Size = UDim2.new(1,-20,1,-20)
-    t.Position = UDim2.new(0,10,0,10)
-    t.BackgroundTransparency = 1
-    t.TextColor3 = Color3.new(1,1,1)
-    t.TextSize = 16
-    t.TextWrapped = true
-    t.Text = "Engine Sync BLOQUEADO\nUserId: " .. uid
-    return
+    blockScreen(uid)
+    while true do task.wait(9999) end
 end
 
--- LIB + WINDOW (exatamente o visual que já funcionou)
+-- Carrega a biblioteca e monta a janela
 local Lib = loadstring(game:HttpGet("https://api.rubis.app/v2/scrap/CxbLYclujQ7trDko/raw"))()
 
 local Win = Lib:MakeWindow({
@@ -126,31 +136,17 @@ TrT:AddDropdown({
     Callback = function(v) end
 })
 
--- Verifica bloqueio a cada 15s
+-- Loop de checagem de bloqueio (fecha em até 5s)
 task.spawn(function()
     while true do
-        task.wait(15)
+        task.wait(5)
         pcall(function()
             abSet("online_" .. uid, os.time())
             local a = abRaw("allow_" .. uid)
-            if tonumber(a) == 0 then
+            if tonumber(a) == 0 or a == "0" or a == "false" then
                 pcall(function() Win:Destroy() end)
-                local PG = LP:WaitForChild("PlayerGui")
-                local g = Instance.new("ScreenGui", PG)
-                g.Name = "EngineSyncBlocked"
-                local f = Instance.new("Frame", g)
-                f.Size = UDim2.new(0.8,0,0.25,0)
-                f.Position = UDim2.new(0.1,0,0.35,0)
-                f.BackgroundColor3 = Color3.fromRGB(30,0,0)
-                local t = Instance.new("TextLabel", f)
-                t.Size = UDim2.new(1,-20,1,-20)
-                t.Position = UDim2.new(0,10,0,10)
-                t.BackgroundTransparency = 1
-                t.TextColor3 = Color3.new(1,1,1)
-                t.TextSize = 16
-                t.TextWrapped = true
-                t.Text = "Engine Sync BLOQUEADO\nUserId: " .. uid
-                task.wait(9999)
+                blockScreen(uid)
+                while true do task.wait(9999) end
             end
         end)
     end
