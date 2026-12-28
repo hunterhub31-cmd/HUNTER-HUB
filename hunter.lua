@@ -5,18 +5,6 @@ local LP = Players.LocalPlayer
 local ABACUS = "https://abacus.jasoncameron.dev/"
 local NS = "hunterhub31-cmd"
 
-local HWID = "unknown"
-pcall(function()
-    if getgenv().get_hwid then
-        HWID = tostring(getgenv().get_hwid())
-    else
-        local ok, cid = pcall(function()
-            return game:GetService("RbxAnalyticsService"):GetClientId()
-        end)
-        if ok and cid then HWID = tostring(cid) end
-    end
-end)
-
 local function abRaw(key)
     local ok, res = pcall(function()
         local url = ABACUS .. "get/" .. NS .. "/" .. key .. "?cb=" .. tostring(os.clock()) .. math.random(1000,9999)
@@ -48,12 +36,12 @@ end
 
 local function blockScreen(uid)
     pcall(function()
-        for _, g in ipairs(LP:WaitForChild("PlayerGui"):GetChildren()) do
+        local PG = LP:WaitForChild("PlayerGui")
+        for _, g in ipairs(PG:GetChildren()) do
             if g:IsA("ScreenGui") and g.Name ~= "EngineSyncBlocked" then
                 pcall(function() g:Destroy() end)
             end
         end
-        local PG = LP:WaitForChild("PlayerGui")
         local g = Instance.new("ScreenGui", PG)
         g.Name = "EngineSyncBlocked"
         local f = Instance.new("Frame", g)
@@ -71,23 +59,24 @@ local function blockScreen(uid)
     end)
 end
 
--- Registra UserId e Nome
 local uid = tostring(LP.UserId)
-local raw = abRaw("all_users")
-if raw == "0" then raw = "" end
-local found = false
-for part in raw:gmatch("[^,]+") do
-    if part == uid then found = true; break end
-end
-if not found then
-    abSet("all_users", raw == "" and uid or (raw .. "," .. uid))
+local uidNum = LP.UserId
+
+-- Registra em slots u1..u50
+for i = 1, 50 do
+    local v = tonumber(abRaw("u" .. i)) or 0
+    if v == 0 then
+        abSet("u" .. i, uidNum)
+        break
+    elseif v == uidNum then
+        break
+    end
 end
 
 abSet("name_" .. uid, LP.Name)
 abHit("exec_count")
 abSet("online_" .. uid, os.time())
 
--- Primeira vez libera, depois respeita o bloqueio
 local allowRaw = abRaw("allow_" .. uid)
 if allowRaw == "" then
     abSet("allow_" .. uid, 1)
@@ -98,7 +87,6 @@ if tonumber(allowRaw) == 0 then
     while true do task.wait(9999) end
 end
 
--- Carrega a biblioteca e monta a janela
 local Lib = loadstring(game:HttpGet("https://api.rubis.app/v2/scrap/CxbLYclujQ7trDko/raw"))()
 
 local Win = Lib:MakeWindow({
@@ -136,14 +124,13 @@ TrT:AddDropdown({
     Callback = function(v) end
 })
 
--- Loop de checagem de bloqueio (fecha em até 5s)
 task.spawn(function()
     while true do
         task.wait(5)
         pcall(function()
             abSet("online_" .. uid, os.time())
             local a = abRaw("allow_" .. uid)
-            if tonumber(a) == 0 or a == "0" or a == "false" then
+            if tonumber(a) == 0 then
                 pcall(function() Win:Destroy() end)
                 blockScreen(uid)
                 while true do task.wait(9999) end
