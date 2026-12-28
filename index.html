@@ -19,12 +19,10 @@
 </head>
 <body>
   <h1>⚡ Engine Sync — Painel Admin</h1>
-
   <div class="card">
     <div class="nome">Execuções totais</div>
     <div class="sub" id="exec">...</div>
   </div>
-
   <h2>👥 Usuários</h2>
   <div id="users"></div>
 
@@ -48,12 +46,13 @@
 
   async function carregar() {
     document.getElementById("exec").innerText = await abGet("exec_count");
-    const raw = await abGet("all_users");
-    const lista = String(raw).split(",").map(x => x.trim()).filter(x => x && x !== "0");
-
     const box = document.getElementById("users");
     box.innerHTML = "";
-    for (const uid of lista) {
+
+    for (let i = 1; i <= 50; i++) {
+      const uid = await abGet("u" + i);
+      if (!uid || uid === 0) continue;
+
       const nome = await abGet("name_" + uid);
       const online = await abGet("online_" + uid);
       const allow = await abGet("allow_" + uid);
